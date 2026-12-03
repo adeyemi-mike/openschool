@@ -1,0 +1,352 @@
+{
+  "total": 53,
+  "passed": 53,
+  "failed": 0,
+  "results": [
+    {
+      "priority": "P5",
+      "id": "public directory lists only published websites",
+      "ok": true,
+      "detail": "crestfield, harborlight"
+    },
+    {
+      "priority": "P3",
+      "id": "all portal personas authenticate against the shared CREXAM login",
+      "ok": true,
+      "detail": "crestAdmin:200 harborAdmin:200 willowAdmin:200 student:200 parent:200 teacher:200 superAdmin:200"
+    },
+    {
+      "priority": "P1",
+      "id": "school admin can read own website configuration",
+      "ok": {
+        "id": "cmx7g5v0d0001mlpgvluscbgf",
+        "schoolId": "cmx7g5v0d0000mlpghoe1pa3k",
+        "templateKey": "classic",
+        "siteTitle": "Crestfield Academy",
+        "tagline": "Knowledge, Character, Service",
+        "heroHeading": "Where curious minds become confident leaders",
+        "heroDescription": "Crestfield Academy is a nursery, primary and secondary school committed to academic excellence, strong moral character and joyful learning from the first day of class to the final bell.",
+        "heroPrimaryCta": "Apply for Admission",
+        "heroSecondaryCta": "Explore Academics",
+        "headingFont": "serif",
+        "primaryColor": "#2f7d5a",
+        "secondaryColor": "#1a5a40",
+        "accentColor": "#e9b44c",
+        "logoMark": "shield",
+        "heroImage": "gradient-1",
+        "publicationStatus": "published",
+        "isEnabled": true,
+        "seoTitle": "Crestfield Academy | Nursery, Primary & Secondary School",
+        "seoDescription": "Crestfield Academy offers nursery, primary and secondary education focused on academic excellence and character. Apply for admission online.",
+        "onboardingStep": 9,
+        "updatedAt": "2026-12-03T11:03:57.758Z"
+      },
+      "detail": "status published, 9 sections, 4 news, 6 gallery items"
+    },
+    {
+      "priority": "P1",
+      "id": "unauthenticated request to admin API is rejected",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "priority": "P2",
+      "id": "STUDENT role cannot open Website Management API",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "priority": "P1",
+      "id": "branding update persists against the school's website profile",
+      "ok": true,
+      "detail": "primaryColour #2f7d5a -> #4b2e83"
+    },
+    {
+      "priority": "P1",
+      "id": "invalid colour is rejected by server-side validation",
+      "ok": true,
+      "detail": "HTTP 400: Invalid string: must match pattern /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/"
+    },
+    {
+      "priority": "P1",
+      "id": "school identity (shared source of truth) is editable by its own admin",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "priority": "P1",
+      "id": "section content edit persists and appears in the public bundle",
+      "ok": true,
+      "detail": "about.mission updated and served publicly"
+    },
+    {
+      "priority": "P1",
+      "id": "oversized/invalid section content is rejected (safe renderer guarantee)",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "priority": "P1",
+      "id": "news can be saved as draft (invisible publicly)",
+      "ok": true,
+      "detail": "draft exists in admin API, absent from public bundle"
+    },
+    {
+      "priority": "P1",
+      "id": "publishing the news item makes it public",
+      "ok": true,
+      "detail": "news id now present in public bundle"
+    },
+    {
+      "priority": "P1",
+      "id": "gallery item is managed and served publicly",
+      "ok": true,
+      "detail": "gallery item visible in public bundle"
+    },
+    {
+      "priority": "P1",
+      "id": "setup wizard progress is tracked per school",
+      "ok": true,
+      "detail": "willowmere onboardingStep = 6"
+    },
+    {
+      "priority": "P1",
+      "id": "incomplete website is refused publication with a missing-items list",
+      "ok": true,
+      "detail": "missing: Mission (About section); Current admission session (Admissions); Classes available for admission (Admissions)"
+    },
+    {
+      "priority": "P1",
+      "id": "draft website is not publicly visible",
+      "ok": true,
+      "detail": "HTTP 404 (not_published)"
+    },
+    {
+      "priority": "P1",
+      "id": "owning admin can preview the unpublished website",
+      "ok": true,
+      "detail": "preview bundle returned with draft content"
+    },
+    {
+      "priority": "P1",
+      "id": "unpublish/republish round-trip controls public visibility",
+      "ok": true,
+      "detail": "public 200 -> 404 -> 200"
+    },
+    {
+      "priority": "P2",
+      "id": "school admin payload contains only its own school's records",
+      "ok": true,
+      "detail": "school=harborlight, 2 news, 0 enquiries — no crestfield records present"
+    },
+    {
+      "priority": "P2",
+      "id": "admin A cannot update school B's news item",
+      "ok": true,
+      "detail": "HTTP 404: News item not found for your school"
+    },
+    {
+      "priority": "P2",
+      "id": "admin A cannot delete school B's gallery item",
+      "ok": true,
+      "detail": "crestfield gallery item still present after delete attempt from harborlight session"
+    },
+    {
+      "priority": "P2",
+      "id": "admin A cannot change school B's enquiry status",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P2",
+      "id": "browser-supplied school identifiers never redirect the write — schoolId comes from the session",
+      "ok": true,
+      "detail": "harborlight's own profile updated (and restored below); crestfield untouched"
+    },
+    {
+      "priority": "P2",
+      "id": "admin cannot preview another school's draft website",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P2",
+      "id": "super admin retains platform-wide preview (existing role rules preserved)",
+      "ok": true,
+      "detail": "super preview allowed"
+    },
+    {
+      "priority": "P2",
+      "id": "parent portal data is scoped to the session school and linked children only",
+      "ok": true,
+      "detail": "2 linked children"
+    },
+    {
+      "priority": "P2",
+      "id": "student portal returns own records only",
+      "ok": true,
+      "detail": "student Chidinma Eze, 6 results"
+    },
+    {
+      "priority": "P2",
+      "id": "unauthenticated portal access is rejected",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "priority": "P3",
+      "id": "login brute-force throttling engages after the configured attempts",
+      "ok": true,
+      "detail": "1st attempt 401 (invalid credentials), 13th attempt 429 (throttled)"
+    },
+    {
+      "priority": "P3",
+      "id": "session endpoint returns the authenticated user with role and tenant",
+      "ok": true,
+      "detail": "principal@crestfield.edu -> SCHOOL_ADMIN @ crestfield"
+    },
+    {
+      "priority": "P3",
+      "id": "login from another school's portal entry is rejected server-side",
+      "ok": true,
+      "detail": "HTTP 403: This account does not belong to Harborlight College. Please use the account issued to you by your own school."
+    },
+    {
+      "priority": "P3",
+      "id": "login from the owning school's portal entry succeeds",
+      "ok": true,
+      "detail": "student authenticated via crestfield portal entry"
+    },
+    {
+      "priority": "P3",
+      "id": "teacher dashboard serves its school's classes and students",
+      "ok": true,
+      "detail": "3 classes @ crestfield"
+    },
+    {
+      "priority": "P3",
+      "id": "school admin dashboard surfaces website status and enquiry counts",
+      "ok": {
+        "publicationStatus": "published",
+        "onboardingStep": 9
+      },
+      "detail": "website published, 1 new enquiries"
+    },
+    {
+      "priority": "P3",
+      "id": "super admin retains platform-wide oversight",
+      "ok": true,
+      "detail": "3 schools in platform overview"
+    },
+    {
+      "priority": "P3",
+      "id": "invalid credentials are rejected",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "priority": "P3",
+      "id": "logout destroys the server-side session",
+      "ok": true,
+      "detail": "portal access after logout -> 401"
+    },
+    {
+      "priority": "P4",
+      "id": "valid public application is accepted with a reference code",
+      "ok": true,
+      "detail": "reference CA-2026-D5UYKG"
+    },
+    {
+      "priority": "P4",
+      "id": "invalid submissions are rejected with field errors",
+      "ok": true,
+      "detail": "HTTP 400: First name is required"
+    },
+    {
+      "priority": "P4",
+      "id": "class not in the school's published admission list is rejected",
+      "ok": true,
+      "detail": "HTTP 400: Class \"Grade 12 (not offered)\" is not in the current admission list."
+    },
+    {
+      "priority": "P4",
+      "id": "applications are not accepted for unpublished school websites",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P4",
+      "id": "submission is stored against the correct school and visible to its admin",
+      "ok": true,
+      "detail": "enquiry CA-2026-D5UYKG status=new"
+    },
+    {
+      "priority": "P4",
+      "id": "another school's admin cannot see the submission",
+      "ok": true,
+      "detail": "enquiry absent from harborlight inbox"
+    },
+    {
+      "priority": "P4",
+      "id": "admin can progress the enquiry through its workflow",
+      "ok": true,
+      "detail": "status new -> reviewed"
+    },
+    {
+      "priority": "P5",
+      "id": "custom domain request is registered with a verification token",
+      "ok": true,
+      "detail": "token creexam-verify-9af793c7e56e, id cmx7g5vzv00a3mly69bijivze"
+    },
+    {
+      "priority": "P5",
+      "id": "a domain cannot be claimed by two schools",
+      "ok": true,
+      "detail": "HTTP 409: This domain is already registered by another school. A domain can map to only one school."
+    },
+    {
+      "priority": "P5",
+      "id": "unverified domain does not resolve to a tenant website",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P5",
+      "id": "verified + activated custom domain resolves to the correct school website",
+      "ok": true,
+      "detail": "domain -> slug=crestfield, school=Crestfield Academy"
+    },
+    {
+      "priority": "P5",
+      "id": "activating a second domain deactivates the first (one active custom domain)",
+      "ok": true,
+      "detail": "active=crestfield.sch.ng"
+    },
+    {
+      "priority": "P5",
+      "id": "school-specific SEO metadata is part of the published bundle",
+      "ok": true,
+      "detail": "seoTitle=\"Crestfield Academy | Nursery, Primary & Secondary School\""
+    },
+    {
+      "priority": "P5",
+      "id": "platform suspension hides the site and blocks school self-publishing; restore reverses it",
+      "ok": true,
+      "detail": "suspend -> public 404 & publish 403 -> restore -> republish -> public 200"
+    },
+    {
+      "priority": "P5",
+      "id": "super-admin oversight sees domains, publication status and counts only",
+      "ok": true,
+      "detail": "crestfield: status=published, domains=3, enquiries=2, no student rows exposed"
+    },
+    {
+      "priority": "P5",
+      "id": "school admin cannot call the super-admin oversight API",
+      "ok": true,
+      "detail": "HTTP 403"
+    }
+  ],
+  "executedAt": "2026-12-03T11:03:59.340Z",
+  "baseUrl": "http://localhost:3000"
+}

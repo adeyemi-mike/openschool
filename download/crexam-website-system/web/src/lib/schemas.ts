@@ -1,0 +1,225 @@
+// Shared types + zod schemas for the tenant website system.
+// Typed, validated content structures — no giant unstructured blob, and
+// never arbitrary user-supplied CSS/JS or unsafe HTML.
+
+import { z } from "zod";
+
+export const ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "TEACHER", "PARENT", "STUDENT"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const SECTION_KEYS = [
+  "about",
+  "academics",
+  "admissions",
+  "student-life",
+  "parents",
+  "news",
+  "gallery",
+  "contact",
+] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+
+export const PUBLICATION_STATUSES = ["draft", "published", "suspended"] as const;
+export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
+
+const shortText = z.string().trim().max(200);
+const para = z.string().trim().max(5000);
+
+// --- Section content schemas (one typed shape per section key) ---
+
+export const AboutContentSchema = z.object({
+  history: para.default(""),
+  mission: para.default(""),
+  vision: para.default(""),
+  coreValues: z.array(z.object({ title: shortText, description: para })).default([]),
+  leadership: z.array(z.object({ name: shortText, role: shortText, bio: para })).default([]),
+  principalMessage: z.object({ title: shortText.default("Principal's Message"), body: para.default("") }).default({ title: "Principal's Message", body: "" }),
+  facilities: z.array(z.object({ name: shortText, description: para })).default([]),
+});
+export type AboutContent = z.infer<typeof AboutContentSchema>;
+
+export const AcademicsContentSchema = z.object({
+  intro: para.default(""),
+  approach: para.default(""),
+  levels: z.array(z.object({
+    name: shortText,
+    description: para,
+    subjects: z.array(shortText).default([]),
+  })).default([]),
+  departments: z.array(z.object({ name: shortText, description: para })).default([]),
+});
+export type AcademicsContent = z.infer<typeof AcademicsContentSchema>;
+
+export const AdmissionsContentSchema = z.object({
+  session: shortText.default(""),
+  classesAvailable: z.array(shortText).default([]),
+  requirements: z.array(para).default([]),
+  procedure: z.array(z.object({ step: shortText, detail: para })).default([]),
+  requiredDocuments: z.array(shortText).default([]),
+  entranceExamInfo: para.default(""),
+  deadlines: para.default(""),
+  feesNote: para.default(""),
+  scholarships: para.default(""),
+  faq: z.array(z.object({ q: shortText, a: para })).default([]),
+  contactEmail: z.string().trim().email().or(z.literal("")).default(""),
+  contactPhone: shortText.default(""),
+});
+export type AdmissionsContent = z.infer<typeof AdmissionsContentSchema>;
+
+export const StudentLifeContentSchema = z.object({
+  intro: para.default(""),
+  clubs: z.array(z.object({ name: shortText, description: para })).default([]),
+  activities: z.array(z.object({ name: shortText, description: para })).default([]),
+  sports: para.default(""),
+});
+export type StudentLifeContent = z.infer<typeof StudentLifeContentSchema>;
+
+export const ParentsContentSchema = z.object({
+  intro: para.default(""),
+  communication: para.default(""),
+  calendar: para.default(""),
+});
+export type ParentsContent = z.infer<typeof ParentsContentSchema>;
+
+export const NewsContentSchema = z.object({
+  intro: para.default(""),
+});
+export const GalleryContentSchema = z.object({
+  intro: para.default(""),
+});
+export const ContactContentSchema = z.object({
+  officeHours: para.default(""),
+  note: para.default(""),
+});
+
+// Home page content lives on the profile (hero etc.) plus this extra block
+export const HomeExtrasSchema = z.object({
+  introduction: para.default(""),
+  features: z.array(z.object({ title: shortText, description: para })).default([]),
+  stats: z.array(z.object({ label: shortText, value: shortText })).default([]),
+  testimonials: z.array(z.object({ name: shortText, role: shortText, quote: para })).default([]),
+  admissionAnnouncement: para.default(""),
+});
+export type HomeExtras = z.infer<typeof HomeExtrasSchema>;
+
+// The home extras are stored as a special WebsiteSection with key "home-extras"
+export const SECTION_SCHEMAS: Record<string, z.ZodTypeAny> = {
+  about: AboutContentSchema,
+  academics: AcademicsContentSchema,
+  admissions: AdmissionsContentSchema,
+  "student-life": StudentLifeContentSchema,
+  parents: ParentsContentSchema,
+  news: NewsContentSchema,
+  gallery: GalleryContentSchema,
+  contact: ContactContentSchema,
+  "home-extras": HomeExtrasSchema,
+};
+
+export const DEFAULT_SECTION_LABELS: Record<string, string> = {
+  about: "About",
+  academics: "Academics",
+  admissions: "Admissions",
+  "student-life": "Student Life",
+  parents: "Parents",
+  news: "News",
+  gallery: "Gallery",
+  contact: "Contact",
+};
+
+// --- Branding validation ---
+
+export const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+export const ProfileConfigSchema = z.object({
+  siteTitle: shortText.optional(),
+  tagline: shortText.optional(),
+  heroHeading: shortText.optional(),
+  heroDescription: para.optional(),
+  heroPrimaryCta: shortText.optional(),
+  heroSecondaryCta: shortText.optional(),
+  headingFont: z.enum(["serif", "sans"]).optional(),
+  primaryColor: z.string().regex(HEX_COLOR).optional(),
+  secondaryColor: z.string().regex(HEX_COLOR).or(z.literal("")).optional(),
+  accentColor: z.string().regex(HEX_COLOR).or(z.literal("")).optional(),
+  logoMark: z.enum(["shield", "book", "star", "arch"]).optional(),
+  heroImage: z.enum(["gradient-1", "gradient-2", "gradient-3"]).optional(),
+  seoTitle: shortText.optional(),
+  seoDescription: para.optional(),
+  publicationStatus: z.enum(PUBLICATION_STATUSES).optional(),
+});
+export type ProfileConfig = z.infer<typeof ProfileConfigSchema>;
+
+// --- Admissions application (public form) ---
+
+export const AdmissionsApplicationSchema = z.object({
+  slug: shortText.min(1),
+  student: z.object({
+    firstName: shortText.min(1, "First name is required"),
+    lastName: shortText.min(1, "Last name is required"),
+    dob: z.string().trim().regex(/^\d{4}-\d{2}(-\d{2})?$/, "Use a valid date (YYYY-MM-DD)").optional().or(z.literal("")),
+    gender: z.enum(["male", "female", "unspecified"]).default("unspecified"),
+  }),
+  guardian: z.object({
+    name: shortText.min(1, "Guardian name is required"),
+    email: z.string().trim().email("A valid email address is required"),
+    phone: shortText.optional(),
+    relationship: z.enum(["Parent", "Guardian", "Sponsor"]).default("Parent"),
+  }),
+  classApplied: shortText.min(1, "Select the class you are applying for"),
+  previousSchool: shortText.optional(),
+  address: shortText.optional(),
+  notes: para.optional(),
+});
+export type AdmissionsApplication = z.infer<typeof AdmissionsApplicationSchema>;
+
+// --- Login ---
+
+export const LoginSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+  schoolSlug: shortText.optional(), // tenant context when entering from a school site
+});
+
+export type SectionDTO = {
+  sectionKey: string;
+  navLabel: string;
+  isEnabled: boolean;
+  isMandatory: boolean;
+  displayOrder: number;
+  content: Record<string, unknown>;
+};
+
+export type SiteBundle = {
+  slug: string;
+  name: string;
+  abbreviation: string | null;
+  motto: string | null;
+  schoolType: string;
+  address: string | null;
+  city: string | null;
+  country: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  whatsapp: string | null;
+  profile: {
+    siteTitle: string | null;
+    tagline: string | null;
+    heroHeading: string | null;
+    heroDescription: string | null;
+    heroPrimaryCta: string | null;
+    heroSecondaryCta: string | null;
+    headingFont: string;
+    primaryColor: string;
+    secondaryColor: string | null;
+    accentColor: string | null;
+    logoMark: string | null;
+    heroImage: string | null;
+    seoTitle: string | null;
+    seoDescription: string | null;
+    publicationStatus: string;
+  };
+  sections: SectionDTO[];
+  news: { id: string; title: string; body: string; category: string; publishedAt: string | null; createdAt: string }[];
+  gallery: { id: string; title: string; caption: string | null; category: string; gradientFrom: string; gradientTo: string }[];
+  preview?: boolean; // set when an authenticated admin previews a draft
+};
