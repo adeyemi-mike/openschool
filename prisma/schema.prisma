@@ -1,0 +1,244 @@
+// CREXAM — Reusable Multi-Tenant School Website System (reference implementation)
+// One application serves many independently branded school websites.
+// Every tenant-scoped record carries schoolId; server code enforces isolation
+// (in the production CREXAM stack this maps to Supabase RLS policies).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Tenants
+// ---------------------------------------------------------------------------
+
+model School {
+  id            String   @id @default(cuid())
+  slug          String   @unique // safe fallback URL segment on the CREXAM primary domain
+  name          String
+  abbreviation  String?
+  motto         String?
+  tagline       String?
+  schoolType    String   @default("Primary") // Nursery | Primary | Secondary | ...
+  address       String?
+  city          String?
+  country       String?
+  contactEmail  String?
+  contactPhone  String?
+  whatsapp      String?
+  isActive      Boolean  @default(true)
+  onboardingAt  DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  website       WebsiteProfile?
+  sections      WebsiteSection[]
+  newsItems     NewsItem[]
+  galleryItems  GalleryItem[]
+  portalUsers   PortalUser[]
+  classes       ClassRoom[]
+  students      Student[]
+  enquiries     AdmissionEnquiry[]
+  domains       SchoolDomain[]
+  auditLogs     AuditLog[]
+}
+
+// One configuration per school — the tenant website profile
+model WebsiteProfile {
+  id                String   @id @default(cuid())
+  schoolId          String   @unique
+  templateKey       String   @default("classic") // approved design variants
+  siteTitle         String?
+  tagline           String?
+  heroHeading       String?
+  heroDescription   String?
+  heroPrimaryCta    String?  // label of primary call to action
+  heroSecondaryCta  String?
+  headingFont       String   @default("serif") // serif | sans
+  primaryColor      String   @default("#2f7d5a")
+  secondaryColor    String?
+  accentColor       String?
+  logoMark          String?  // approved logo mark style: shield | book | star | arch
+  heroImage         String?  // gradient preset key (production: storage path)
+  publicationStatus String   @default("draft") // draft | published | suspended
+  isEnabled         Boolean  @default(true)
+  seoTitle          String?
+  seoDescription    String?
+  onboardingStep    Int      @default(0) // wizard progress 0..9
+  updatedAt         DateTime @updatedAt
+  school            School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+// Configurable website sections / pages per school
+model WebsiteSection {
+  id           String  @id @default(cuid())
+  schoolId     String
+  sectionKey   String  // about | academics | admissions | student-life | parents | news | gallery | contact
+  navLabel     String?
+  isEnabled    Boolean @default(true)
+  isMandatory  Boolean @default(false) // e.g. admissions + contact stay visible
+  displayOrder Int     @default(0)
+  content      String  // typed JSON payload, validated with zod before write
+  updatedAt     DateTime @updatedAt
+
+  school       School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, sectionKey])
+}
+
+// News & announcements (tenant-scoped)
+model NewsItem {
+  id          String    @id @default(cuid())
+  schoolId    String
+  title       String
+  body        String
+  category    String    @default("Announcement")
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+// Gallery & media (tenant-scoped)
+model GalleryItem {
+  id           String   @id @default(cuid())
+  schoolId     String
+  title        String
+  caption      String?
+  category     String   @default("Campus Life")
+  gradientFrom String  @default("#2f7d5a") // procedural tile (production: storage path)
+  gradientTo   String   @default("#1a5a40")
+  isPublished  Boolean  @default(true)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  school       School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+// Public admissions enquiries — deliberately separate from platform
+// (PillarsConnect/CREXAM customer) sales leads. Always tenant-scoped.
+model AdmissionEnquiry {
+  id                 String   @id @default(cuid())
+  schoolId           String
+  referenceCode      String   @unique
+  studentFirstName   String
+  studentLastName    String
+  studentDob         String?  // YYYY-MM
+  studentGender      String   @default("unspecified")
+  classApplied       String
+  guardianName       String
+  guardianEmail       String
+  guardianPhone      String?
+  guardianRelationship String @default("Parent")
+  address            String?
+  previousSchool     String?
+  notes              String?
+  status             String   @default("new") // new | reviewed | accepted | rejected
+  submittedAt        DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  school             School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Portal accounts (the "existing CREXAM authentication" in this reference)
+// ---------------------------------------------------------------------------
+
+model PortalUser {
+  id           String    @id @default(cuid())
+  schoolId     String? // null => platform-level super admin
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  role         String   // SUPER_ADMIN | SCHOOL_ADMIN | TEACHER | PARENT | STUDENT
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  school       School?   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+  childLinks   ParentChildLink[]
+  studentProfile Student? @relation("StudentLogin")
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  userId     String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  user       PortalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ParentChildLink {
+  id           String @id @default(cuid())
+  schoolId     String
+  parentUserId String
+  studentId    String
+  parent       PortalUser @relation(fields: [parentUserId], references: [id], onDelete: Cascade)
+  student      Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Student {
+  id              String   @id @default(cuid())
+  schoolId        String
+  userId          String?  @unique // login account (nullable until admitted properly)
+  admissionNumber String   @unique
+  fullName        String
+  classId         String
+  createdAt       DateTime @default(now())
+  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classRoom       ClassRoom @relation(fields: [classId], references: [id])
+  results         ResultRecord[]
+  parentLinks     ParentChildLink[]
+  login           PortalUser? @relation("StudentLogin", fields: [userId], references: [id])
+}
+
+model ClassRoom {
+  id       String @id @default(cuid())
+  schoolId String
+  name     String // "Primary 5", "SS 2"
+  level    String // nursery | primary | jss | sss
+  school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  students Student[]
+}
+
+model ResultRecord {
+  id        String   @id @default(cuid())
+  schoolId  String
+  studentId String
+  subject   String
+  term      String   // "First Term 2025/2026"
+  score     Float
+  grade     String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Domain management (production: Supabase + Vercel middleware resolution)
+// ---------------------------------------------------------------------------
+
+model SchoolDomain {
+  id               String    @id @default(cuid())
+  schoolId         String
+  domain           String    @unique // a domain can never map to two schools
+  isVerified       Boolean   @default(false)
+  verificationToken String
+  isActive         Boolean   @default(false) // only verified domains may activate
+  requestedAt      DateTime  @default(now())
+  verifiedAt       DateTime?
+  activatedAt      DateTime?
+  school           School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  schoolId   String?  // null => platform-level event
+  actorEmail String?
+  action     String   // publish.website | update.branding | verify.domain | ...
+  detail     String?
+  createdAt  DateTime @default(now())
+  school     School?  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
