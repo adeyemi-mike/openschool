@@ -1,0 +1,545 @@
+     1→     1→// Seed the CREXAM reference implementation with demo tenants.
+     2→     2→// NOTE: all schools, people and figures below are fictional demo data used to
+     3→     3→// demonstrate multi-tenant behaviour. Real tenant data would come from the
+     4→     4→// actual CREXAM schools table.
+     5→     5→
+     6→     6→import { PrismaClient } from "@prisma/client";
+     7→     7→import { hashPassword } from "../src/lib/auth";
+     8→     8→
+     9→     9→const db = new PrismaClient();
+    10→    10→const DEMO_PASSWORD = "Demo@1234";
+    11→    11→
+    12→    12→function section(key: string, label: string, order: number, content: object, opts: { enabled?: boolean; mandatory?: boolean } = {}) {
+    13→    13→  return {
+    14→    14→    sectionKey: key,
+    15→    15→    navLabel: label,
+    16→    16→    displayOrder: order,
+    17→    17→    isEnabled: opts.enabled ?? true,
+    18→    18→    isMandatory: opts.mandatory ?? false,
+    19→    19→    content: JSON.stringify(content),
+    20→    20→  };
+    21→    21→}
+    22→    22→
+    23→    23→async function createSchool(data: {
+    24→    24→  slug: string; name: string; abbreviation: string; motto: string; tagline: string;
+    25→    25→  schoolType: string; address: string; city: string; country: string;
+    26→    26→  contactEmail: string; contactPhone: string; whatsapp: string;
+    27→    27→  website: Record<string, unknown>;
+    28→    28→  sections: ReturnType<typeof section>[];
+    29→    29→}) {
+    30→    30→  return db.school.create({
+    31→    31→    data: {
+    32→    32→      slug: data.slug,
+    33→    33→      name: data.name,
+    34→    34→      abbreviation: data.abbreviation,
+    35→    35→      motto: data.motto,
+    36→    36→      tagline: data.tagline,
+    37→    37→      schoolType: data.schoolType,
+    38→    38→      address: data.address,
+    39→    39→      city: data.city,
+    40→    40→      country: data.country,
+    41→    41→      contactEmail: data.contactEmail,
+    42→    42→      contactPhone: data.contactPhone,
+    43→    43→      whatsapp: data.whatsapp,
+    44→    44→      onboardingAt: data.slug === "willowmere" ? null : new Date(),
+    45→    45→      website: { create: data.website },
+    46→    46→      sections: { create: data.sections },
+    47→    47→    },
+    48→    48→  });
+    49→    49→}
+    50→    50→
+    51→    51→async function main() {
+    52→    52→  console.log("Seeding CREXAM demo tenants...");
+    53→    53→  // Idempotent: clear in FK-safe order
+    54→    54→  await db.auditLog.deleteMany();
+    55→    55→  await db.session.deleteMany();
+    56→    56→  await db.resultRecord.deleteMany();
+    57→    57→  await db.parentChildLink.deleteMany();
+    58→    58→  await db.student.deleteMany();
+    59→    59→  await db.classRoom.deleteMany();
+    60→    60→  await db.admissionEnquiry.deleteMany();
+    61→    61→  await db.galleryItem.deleteMany();
+    62→    62→  await db.newsItem.deleteMany();
+    63→    63→  await db.schoolDomain.deleteMany();
+    64→    64→  await db.websiteSection.deleteMany();
+    65→    65→  await db.websiteProfile.deleteMany();
+    66→    66→  await db.portalUser.deleteMany();
+    67→    67→  await db.school.deleteMany();
+    68→    68→
+    69→    69→  const pw = hashPassword(DEMO_PASSWORD);
+    70→    70→
+    71→    71→  // ---------------- School A — Crestfield Academy (published, emerald) -----
+    72→    72→  const crestfield = await createSchool({
+    73→    73→    slug: "crestfield",
+    74→    74→    name: "Crestfield Academy",
+    75→    75→    abbreviation: "CA",
+    76→    76→    motto: "Knowledge, Character, Service",
+    77→    77→    tagline: "A nurturing learning community in the heart of the city",
+    78→    78→    schoolType: "Nursery, Primary & Secondary",
+    79→    79→    address: "14 Palm Grove Avenue, Independence Layout",
+    80→    80→    city: "Enugu",
+    81→    81→    country: "Nigeria",
+    82→    82→    contactEmail: "info@crestfieldacademy.edu.ng",
+    83→    83→    contactPhone: "+234 700 000 0001",
+    84→    84→    whatsapp: "+234 700 000 0001",
+    85→    85→    website: {
+    86→    86→      siteTitle: "Crestfield Academy",
+    87→    87→      tagline: "Knowledge, Character, Service",
+    88→    88→      heroHeading: "Where curious minds become confident leaders",
+    89→    89→      heroDescription:
+    90→    90→        "Crestfield Academy is a nursery, primary and secondary school committed to academic excellence, strong moral character and joyful learning from the first day of class to the final bell.",
+    91→    91→      heroPrimaryCta: "Apply for Admission",
+    92→    92→      heroSecondaryCta: "Explore Academics",
+    93→    93→      headingFont: "serif",
+    94→    94→      primaryColor: "#2f7d5a",
+    95→    95→      secondaryColor: "#1a5a40",
+    96→    96→      accentColor: "#e9b44c",
+    97→    97→      logoMark: "shield",
+    98→    98→      heroImage: "gradient-1",
+    99→    99→      seoTitle: "Crestfield Academy | Nursery, Primary & Secondary School",
+   100→   100→      seoDescription:
+   101→   101→        "Crestfield Academy offers nursery, primary and secondary education focused on academic excellence and character. Apply for admission online.",
+   102→   102→      publicationStatus: "published",
+   103→   103→      onboardingStep: 9,
+   104→   104→    },
+   105→   105→    sections: [
+   106→   106→      section("about", "About", 1, {
+   107→   107→        history:
+   108→   108→          "Crestfield Academy opened in 2009 with three classrooms and a promise: that every child who walks through our gates deserves teaching that sees them, challenges them and celebrates them. Today the school spans nursery, primary and secondary sections on a green campus in Independence Layout.",
+   109→   109→        mission:
+   110→   110→          "To provide a safe, stimulating and inclusive learning environment where every pupil achieves academic excellence and grows in character.",
+   111→   111→        vision:
+   112→   112→          "To be a model community school whose graduates are confident, compassionate and capable of shaping a better society.",
+   113→   113→        coreValues: [
+   114→   114→          { title: "Integrity", description: "We tell the truth, keep our word and do the right thing even when no one is watching." },
+   115→   115→          { title: "Curiosity", description: "We ask questions, explore ideas and love learning for its own sake." },
+   116→   116→          { title: "Community", description: "We look after each other, our campus and our neighbours." },
+   117→   117→        ],
+   118→   118→        leadership: [
+   119→   119→          { name: "Mrs. Adaeze Okonkwo", role: "Principal", bio: "Educator of 24 years; champions child-centred teaching and open-door leadership." },
+   120→   120→          { name: "Mr. Tunde Bakare", role: "Head, Secondary Section", bio: "Mathematics specialist focused on strong STEM foundations." },
+   121→   121→          { name: "Ms. Grace Effiong", role: "Head, Nursery & Primary", bio: "Early-years expert who believes play is serious work." },
+   122→   122→        ],
+   123→   123→        principalMessage: {
+   124→   124→          title: "A message from the Principal",
+   125→   125→          body:
+   126→   126→            "Welcome to Crestfield Academy. Every child here is known by name and by story. We combine a rigorous curriculum with warmth, structure with freedom, and tradition with innovation. I invite you to visit us, meet our teachers and see the school in motion.",
+   127→   127→        },
+   128→   128→        facilities: [
+   129→   129→          { name: "Science & Robotics Lab", description: "Two fully equipped laboratories for physics, chemistry, biology and robotics club." },
+   130→   130→          { name: "School Library", description: "Over 6,000 titles, a reading garden and weekly story time for early years." },
+   131→   131→          { name: "Sports Field", description: "Football, athletics and handball on a maintained grass pitch." },
+   132→   132→          { name: "ICT Studio", description: "30-seat computer studio used for classes and the CBT examination hall." },
+   133→   133→        ],
+   134→   134→      }),
+   135→   135→      section("academics", "Academics", 2, {
+   136→   136→        intro:
+   137→   137→          "Our curriculum blends the national curriculum with enrichment programmes that stretch every learner at their own pace.",
+   138→   138→        approach:
+   139→   139→          "Small class sizes, continuous assessment and structured feedback. Teachers track each learner's progress and communicate with parents every term.",
+   140→   140→        levels: [
+   141→   141→          { name: "Nursery (Creche – KG 2)", description: "Play-based early years foundation with phonics, numbers and social skills.", subjects: ["Phonics", "Numeracy", "Creative Play", "Rhymes"] },
+   142→   142→          { name: "Primary 1 – 6", description: "Core primary programme preparing pupils for common entrance examinations.", subjects: ["English", "Mathematics", "Basic Science", "Social Studies", "Civic Education", "ICT"] },
+   143→   143→          { name: "JSS 1 – 3", description: "Junior secondary with a broad subject base and vocational studies.", subjects: ["English", "Mathematics", "Basic Science & Tech", "Business Studies", "Agricultural Science", "Civic Education"] },
+   144→   144→          { name: "SS 1 – 3", description: "Senior secondary in Science, Commercial and Arts tracks with WAEC/NECO preparation.", subjects: ["English", "Mathematics", "Physics", "Chemistry", "Biology", "Economics", "Literature", "Government"] },
+   145→   145→        ],
+   146→   146→        departments: [
+   147→   147→          { name: "Sciences", description: "Laboratory-based teaching across physics, chemistry and biology." },
+   148→   148→          { name: "Mathematics", description: "Problem-solving focus with maths club and olympiad training." },
+   149→   149→          { name: "Languages", description: "English, French and Igbo with a strong reading culture." },
+   150→   150→          { name: "Humanities", description: "History, government and civic education for informed citizens." },
+   151→   151→        ],
+   152→   152→      }),
+   153→   153→      section("admissions", "Admissions", 3, {
+   154→   154→        session: "2026/2027 Academic Session",
+   155→   155→        classesAvailable: ["Creche", "KG 1", "KG 2", "Primary 1", "Primary 3", "Primary 5", "JSS 1", "SS 1"],
+   156→   156→        requirements: [
+   157→   157→          "Completed application form (online or at the school office)",
+   158→   158→          "Birth certificate or declaration of age",
+   159→   159→          "Two recent passport photographs",
+   160→   160→          "Last report card from previous school (transfer pupils)",
+   161→   161→        ],
+   162→   162→        procedure: [
+   163→   163→          { step: "1. Submit an application", detail: "Complete the online application on this page or collect a form at the school office." },
+   164→   164→          { step: "2. Entrance assessment", detail: "Pupils sit an age-appropriate assessment; nursery applicants attend a friendly readiness session." },
+   165→   165→          { step: "3. Interview", detail: "Successful applicants and their guardians are invited for a short interview with the head of section." },
+   166→   166→          { step: "4. Offer & enrolment", detail: "Offers are sent by email; acceptance confirms a place once fees are paid." },
+   167→   167→        ],
+   168→   168→        requiredDocuments: ["Birth certificate", "2 passport photographs", "Immunisation record (early years)", "Previous report card"],
+   169→   169→        entranceExamInfo: "Entrance assessments hold on selected Saturdays from 9:00am in the school hall.",
+   170→   170→        deadlines: "Applications for 2026/2027 close on 31 July 2026. Spaces in Primary 1 and JSS 1 are limited.",
+   171→   171→        feesNote: "Termly fees are published in the fee schedule at the school office; instalment plans are available on request.",
+   172→   172→        scholarships: "Two merit scholarships are awarded each year to outstanding SS 1 entrants from the entrance assessment results.",
+   173→   173→        faq: [
+   174→   174→          { q: "Can I apply mid-year?", a: "Yes, subject to available spaces in the class you are applying for." },
+   175→   175→          { q: "Is there a boarding option?", a: "No — Crestfield Academy is a day school." },
+   176→   176→          { q: "Do you accept transfer students?", a: "Yes, with the last two report cards and a short placement assessment." },
+   177→   177→        ],
+   178→   178→        contactEmail: "admissions@crestfieldacademy.edu.ng",
+   179→   179→        contactPhone: "+234 700 000 0001",
+   180→   180→      }, { mandatory: true }),
+   181→   181→      section("student-life", "Student Life", 4, {
+   182→   182→        intro: "School days at Crestfield are full — clubs, sports, service and traditions the children remember for life.",
+   183→   183→        clubs: [
+   184→   184→          { name: "Robotics & Coding Club", description: "Builds, codes and competes in the annual inter-school robotics fair." },
+   185→   185→          { name: "Debate & Literary Society", description: "Public speaking and inter-house debates every term." },
+   186→   186→          { name: "Drama & Cultural Troupe", description: "Stage productions at the end-of-year festival." },
+   187→   187→          { name: "Jet Club", description: "Young scientists running experiments, projects and quizzes." },
+   188→   188→        ],
+   189→   189→        activities: [
+   190→   190→          { name: "Inter-house sports", description: "Termly athletics festival across four houses." },
+   191→   191→          { name: "Excursions", description: "Curriculum-linked trips each term." },
+   192→   192→          { name: "Community service", description: "Class-led outreach to the local community." },
+   193→   193→        ],
+   194→   194→        sports: "Football, athletics, table tennis and handball with trained coaches.",
+   195→   195→      }),
+   196→   196→      section("parents", "Parents", 5, {
+   197→   197→        intro: "Parents are partners. Between the CREXAM parent portal, termly meetings and an open office, you will always know how your child is doing.",
+   198→   198→        communication:
+   199→   199→          "Results, announcements and fee reminders are delivered through the CREXAM parent portal. Parents can also reach section heads directly during office hours.",
+   200→   200→        calendar:
+   201→   201→          "The term calendar is shared at the start of each term and mirrored in the portal announcements.",
+   202→   202→      }),
+   203→   203→      section("news", "News", 6, { intro: "Announcements and stories from around the school." }),
+   204→   204→      section("gallery", "Gallery", 7, { intro: "A glimpse of everyday life at Crestfield Academy." }),
+   205→   205→      section("contact", "Contact", 8, {
+   206→   206→        officeHours: "Monday – Friday, 7:30am – 4:00pm (during term time).",
+   207→   207→        note: "Visits are welcome; please call ahead to book a campus tour.",
+   208→   208→      }, { mandatory: true }),
+   209→   209→      section("home-extras", "Home extras", 99, {
+   210→   210→        introduction:
+   211→   211→          "From the creche to SS 3, Crestfield Academy pairs high expectations with genuine care — a school where children are known, challenged and happy.",
+   212→   212→        features: [
+   213→   213→          { title: "Small classes", description: "A 1:18 teacher ratio so no learner is invisible." },
+   214→   214→          { title: "Proven academics", description: "Consistent distinction results in common entrance, WAEC and NECO examinations." },
+   215→   215→          { title: "Character first", description: "A values programme woven through school life." },
+   216→   216→          { title: "Safe campus", description: "CCTV, trained guards and a strict pick-up protocol." },
+   217→   217→        ],
+   218→   218→        stats: [
+   219→   219→          { label: "Pupils enrolled", value: "480" },
+   220→   220→          { label: "Teaching staff", value: "43" },
+   221→   221→          { label: "Founded", value: "2009" },
+   222→   222→        ],
+   223→   223→        testimonials: [
+   224→   224→          { name: "Mrs. Chidinma Eze", role: "Parent, Primary 4 & JSS 2", quote: "The teachers know my children individually. Reports are honest, kind and specific." },
+   225→   225→          { name: "Mr. Emeka Ubaka", role: "Parent, SS 3", quote: "From JS1 my son became organised and confident. The portal shows his results before I even ask." },
+   226→   226→        ],
+   227→   227→        admissionAnnouncement: "Applications for the 2026/2027 session are open — classes are filling fast.",
+   228→   228→      }),
+   229→   229→    ],
+   230→   230→  });
+   231→   231→
+   232→   232→  await db.newsItem.createMany({
+   233→   233→    data: [
+   234→   234→      { schoolId: crestfield.id, title: "2026/2027 admissions now open", body: "Applications are now open for the 2026/2027 academic session for Creche through SS 1. Apply directly through the Admissions page — the online form takes about ten minutes.", category: "Admissions", isPublished: true, publishedAt: new Date("2026-11-20") },
+   235→   235→      { schoolId: crestfield.id, title: "Inter-house sports festival holds 12 February", body: "The termly inter-house athletics festival takes place on the main field from 8:00am. Parents are welcome; houses should confirm kit with class teachers.", category: "Sports", isPublished: true, publishedAt: new Date("2026-11-08") },
+   236→   236→      { schoolId: crestfield.id, title: "Robotics club wins regional fair", body: "The Crestfield Robotics & Coding Club placed first at the regional schools robotics fair with their line-following rover. Congratulations to the team and Mr. Bakare.", category: "Achievement", isPublished: true, publishedAt: new Date("2026-10-15") },
+   237→   237→      { schoolId: crestfield.id, title: "PTA meeting minutes — draft", body: "Draft minutes pending approval; not yet published.", category: "Administration", isPublished: false },
+   238→   238→    ],
+   239→   239→  });
+   240→   240→
+   241→   241→  await db.galleryItem.createMany({
+   242→   242→    data: [
+   243→   243→      { schoolId: crestfield.id, title: "Morning assembly", caption: "The whole school gathers every morning.", category: "Campus Life", gradientFrom: "#2f7d5a", gradientTo: "#1a5a40", displayOrder: 1 },
+   244→   244→      { schoolId: crestfield.id, title: "Science laboratory", caption: "SS 1 physics practical.", category: "Academics", gradientFrom: "#1a5a40", gradientTo: "#0f3d2b", displayOrder: 2 },
+   245→   245→      { schoolId: crestfield.id, title: "Reading garden", caption: "Library reading corner.", category: "Library", gradientFrom: "#e9b44c", gradientTo: "#b97f2f", displayOrder: 3 },
+   246→   246→      { schoolId: crestfield.id, title: "Inter-house sports", caption: "Sprints on sports day.", category: "Sports", gradientFrom: "#e9b44c", gradientTo: "#8a6a25", displayOrder: 4 },
+   247→   247→      { schoolId: crestfield.id, title: "Robotics fair", caption: "The winning rover.", category: "STEM", gradientFrom: "#2f7d5a", gradientTo: "#3e3e3e", displayOrder: 5 },
+   248→   248→      { schoolId: crestfield.id, title: "Cultural day", caption: "Dance troupe finale.", category: "Culture", gradientFrom: "#8a6a25", gradientTo: "#2f7d5a", displayOrder: 6 },
+   249→   249→    ],
+   250→   250→  });
+   251→   251→
+   252→   252→  await db.schoolDomain.create({
+   253→   253→    data: {
+   254→   254→      schoolId: crestfield.id,
+   255→   255→      domain: "crestfieldacademy.edu.ng",
+   256→   256→      isVerified: true,
+   257→   257→      verificationToken: "creexam-verify-demo-1",
+   258→   258→      isActive: true,
+   259→   259→      verifiedAt: new Date("2026-09-01"),
+   260→   260→      activatedAt: new Date("2026-09-01"),
+   261→   261→    },
+   262→   262→  });
+   263→   263→
+   264→   264→  // ---------------- School B — Harborlight College (published, amber) --------
+   265→   265→  const harborlight = await createSchool({
+   266→   266→    slug: "harborlight",
+   267→   267→    name: "Harborlight College",
+   268→   268→    abbreviation: "HC",
+   269→   269→    motto: "Light for Learning",
+   270→   270→    tagline: "A modern secondary school with a STEM focus",
+   271→   271→    schoolType: "Secondary",
+   272→   272→    address: "5 Marina Boulevard",
+   273→   273→    city: "Lagos",
+   274→   274→    country: "Nigeria",
+   275→   275→    contactEmail: "hello@harborlightcollege.edu.ng",
+   276→   276→    contactPhone: "+234 700 000 0002",
+   277→   277→    whatsapp: "+234 700 000 0002",
+   278→   278→    website: {
+   279→   279→      siteTitle: "Harborlight College",
+   280→   280→      tagline: "Light for Learning",
+   281→   281→      heroHeading: "A secondary school built for the next century",
+   282→   282→      heroDescription:
+   283→   283→        "Harborlight College is a secondary school with a STEM-focused curriculum, an entrepreneurship programme and a campus built for deep work — labs, studios and quiet corners.",
+   284→   284→      heroPrimaryCta: "Start an Application",
+   285→   285→      heroSecondaryCta: "Meet Our Teachers",
+   286→   286→      headingFont: "sans",
+   287→   287→      primaryColor: "#b45309",
+   288→   288→      secondaryColor: "#7c3a06",
+   289→   289→      accentColor: "#0d9488",
+   290→   290→      logoMark: "arch",
+   291→   291→      heroImage: "gradient-2",
+   292→   292→      seoTitle: "Harborlight College | STEM Secondary School",
+   293→   293→      seoDescription: "Harborlight College is a STEM-focused secondary school with an entrepreneurship programme. Apply for admission online.",
+   294→   294→      publicationStatus: "published",
+   295→   295→      onboardingStep: 9,
+   296→   296→    },
+   297→   297→    sections: [
+   298→   298→      section("about", "Our Story", 1, {
+   299→   299→        history: "Founded in 2016 by a group of engineers and teachers, Harborlight College was built around one conviction: Nigerian teenagers deserve a secondary school that treats science, technology and entrepreneurship as first-class citizens.",
+   300→   300→        mission: "To graduate problem-solvers who can build, argue and compute — and who carry their community with them.",
+   301→   301→        vision: "To be West Africa's most trusted STEM secondary school.",
+   302→   302→        coreValues: [
+   303→   303→          { title: "Rigour", description: "We do the hard version of the work." },
+   304→   304→          { title: "Craft", description: "Good enough is not; we iterate." },
+   305→   305→          { title: "Service", description: "Skills are for solving real problems for real people." },
+   306→   306→        ],
+   307→   307→        leadership: [
+   308→   308→          { name: "Dr. Folake Adeyemi", role: "Provost", bio: "PhD in electrical engineering; left industry to teach teenagers." },
+   309→   309→          { name: "Mr. Yusuf Danjuma", role: "Dean of Studies", bio: "Curriculum designer and mathematics olympiad coach." },
+   310→   310→        ],
+   311→   311→        principalMessage: { title: "From the Provost", body: "Come and see a school where students argue with evidence, prototype in the studio and take responsibility. We are building citizens of the technical world." },
+   312→   312→        facilities: [
+   313→   313→          { name: "Fabrication studio", description: "3D printers, CNC basics and electronics benches." },
+   314→   314→          { name: "Computer lab", description: "Dual-boot lab doubling as the CBT examination hall." },
+   315→   315→        ],
+   316→   316→      }),
+   317→   317→      section("academics", "Academics", 2, {
+   318→   318→        intro: "A national-curriculum core with a STEM overlay: engineering notebooks, a coding strand from JSS 1 and design thinking in every subject.",
+   319→   319→        approach: "Project-based units, portfolio assessment and external moderation.",
+   320→   320→        levels: [
+   321→   321→          { name: "JSS 1 – 3", description: "Junior secondary with daily coding and design technology.", subjects: ["English", "Mathematics", "Basic Science", "Computer Studies", "Design & Technology"] },
+   322→   322→          { name: "SS 1 – 3", description: "Science and commercial tracks with a capstone enterprise project.", subjects: ["Physics", "Chemistry", "Further Maths", "Economics", "Technical Drawing"] },
+   323→   323→        ],
+   324→   324→        departments: [
+   325→   325→          { name: "Computer Science", description: "Python, web fundamentals and robotics." },
+   326→   326→          { name: "Engineering", description: "Electronics, mechanics and fabrication." },
+   327→   327→          { name: "Enterprise", description: "Business modelling and the SS capstone." },
+   328→   328→        ],
+   329→   329→      }),
+   330→   330→      section("admissions", "Admissions", 3, {
+   331→   331→        session: "2026/2027 Academic Session",
+   332→   332→        classesAvailable: ["JSS 1", "JSS 2", "SS 1"],
+   333→   333→        requirements: [
+   334→   334→          "Completed application form",
+   335→   335→          "Birth certificate",
+   336→   336→          "Primary 6 report cards (JSS 1 applicants)",
+   337→   337→          "Transfer credentials (mid-entry applicants)",
+   338→   338→        ],
+   339→   339→        procedure: [
+   340→   340→          { step: "1. Apply online", detail: "Submit the application form on this page." },
+   341→   341→          { step: "2. Assessment", detail: "Entrance assessment in English, mathematics and reasoning." },
+   342→   342→          { step: "3. Offer", detail: "Offers within two weeks of assessment." },
+   343→   343→        ],
+   344→   344→        requiredDocuments: ["Birth certificate", "Last two report cards", "2 photographs"],
+   345→   345→        entranceExamInfo: "Assessments hold monthly on campus from February to July.",
+   346→   346→        deadlines: "JSS 1 applications close 31 July 2026.",
+   347→   347→        feesNote: "See the published fee schedule; STEM lab fee included.",
+   348→   348→        scholarships: "One full engineering scholarship per year for the top entrance score.",
+   349→   349→        faq: [{ q: "Is boarding available?", a: "Yes — weekly boarding with a study timetable." }],
+   350→   350→        contactEmail: "admissions@harborlightcollege.edu.ng",
+   351→   351→        contactPhone: "+234 700 000 0002",
+   352→   352→      }, { mandatory: true }),
+   353→   353→      section("student-life", "Student Life", 4, {
+   354→   354→        intro: "Builds, teams, journals and an annual demo day.",
+   355→   355→        clubs: [
+   356→   356→          { name: "Robotics Lab", description: "Competitive robotics team." },
+   357→   357→          { name: "Astronomy Club", description: "Star nights on the rooftop." },
+   358→   358→          { name: "Model UN", description: "Delegation to the Lagos MUN." },
+   359→   359→        ],
+   360→   360→        activities: [{ name: "Demo Day", description: "Every student ships something each year." }],
+   361→   361→        sports: "Basketball, athletics and chess.",
+   362→   362→      }, { enabled: true }),
+   363→   363→      section("parents", "Parents", 5, {
+   364→   364→        intro: "Weekly progress notes through the CREXAM parent portal and a live academic calendar.",
+   365→   365→        communication: "Class teachers respond within 24 hours; the portal is the first channel.",
+   366→   366→        calendar: "Term dates are published each term on this website and in the portal.",
+   367→   367→      }),
+   368→   368→      section("news", "News", 6, { intro: "College announcements." }),
+   369→   369→      section("gallery", "Gallery", 7, { intro: "Life at Harborlight." }),
+   370→   370→      section("contact", "Contact", 8, {
+   371→   371→        officeHours: "Monday – Friday, 8:00am – 3:30pm.",
+   372→   372→        note: "Campus tours hold on Thursdays.",
+   373→   373→      }, { mandatory: true }),
+   374→   374→      section("home-extras", "Home extras", 99, {
+   375→   375→        introduction: "Small classes, serious labs and a culture where questions are the curriculum.",
+   376→   376→        features: [
+   377→   377→          { title: "1:1 devices", description: "Every student works with a laptop in class." },
+   378→   378→          { title: "Studio culture", description: "Prototype, fail, iterate, ship." },
+   379→   379→          { title: "Capstone enterprise", description: "SS 3 students build and defend a real venture." },
+   380→   380→        ],
+   381→   381→        stats: [
+   382→   382→          { label: "Students", value: "310" },
+   383→   383→          { label: "STEM teachers", value: "18" },
+   384→   384→        ],
+   385→   385→        testimonials: [], // unconfigured: hidden publicly, never invented
+   386→   386→        admissionAnnouncement: "JSS 1 assessment dates for 2026/2027 are published.",
+   387→   387→      }),
+   388→   388→    ],
+   389→   389→  });
+   390→   390→
+   391→   391→  await db.newsItem.createMany({
+   392→   392→    data: [
+   393→   393→      { schoolId: harborlight.id, title: "Demo Day 2026 date announced", body: "The annual Demo Day holds on 28 May 2026. Each SS cohort will present capstone projects to a panel of engineers and founders.", category: "Events", isPublished: true, publishedAt: new Date("2026-11-15") },
+   394→   394→      { schoolId: harborlight.id, title: "New fabrication studio equipment installed", body: "Two additional 3D printers and an electronics bench were installed over the mid-term break.", category: "Campus", isPublished: true, publishedAt: new Date("2026-10-30") },
+   395→   395→    ],
+   396→   396→  });
+   397→   397→
+   398→   398→  await db.galleryItem.createMany({
+   399→   399→    data: [
+   400→   400→      { schoolId: harborlight.id, title: "Robotics session", caption: "Weekend robotics lab.", category: "STEM", gradientFrom: "#b45309", gradientTo: "#7c3a06", displayOrder: 1 },
+   401→   401→      { schoolId: harborlight.id, title: "Computer lab", caption: "Dual-boot lab.", category: "Academics", gradientFrom: "#7c3a06", gradientTo: "#4d2604", displayOrder: 2 },
+   402→   402→      { schoolId: harborlight.id, title: "Astronomy night", caption: "Rooftop stargazing.", category: "Clubs", gradientFrom: "#0d9488", gradientTo: "#115e59", displayOrder: 3 },
+   403→   403→      { schoolId: harborlight.id, title: "Demo Day stage", caption: "Capstone presentations.", category: "Events", gradientFrom: "#b45309", gradientTo: "#0d9488", displayOrder: 4 },
+   404→   404→    ],
+   405→   405→  });
+   406→   406→
+   407→   407→  // requested but NOT verified domain for the domain-management demo:
+   408→   408→  await db.schoolDomain.create({
+   409→   409→    data: { schoolId: harborlight.id, domain: "harborlight-college.edu.ng", verificationToken: "creexam-verify-demo-2", isVerified: false, isActive: false },
+   410→   410→  });
+   411→   411→
+   412→   412→  // ---------------- School C — Willowmere School (DRAFT, for wizard) -------
+   413→   413→  const willowmere = await createSchool({
+   414→   414→    slug: "willowmere",
+   415→   415→    name: "Willowmere School",
+   416→   416→    abbreviation: "WS",
+   417→   417→    motto: "Roots and Wings",
+   418→   418→    tagline: "A village school with a global outlook",
+   419→   419→    schoolType: "Primary",
+   420→   420→    address: "1 School Lane, Off Mill Road",
+   421→   421→    city: "Aba",
+   422→   422→    country: "Nigeria",
+   423→   423→    contactEmail: "office@willowmereschool.edu.ng",
+   424→   424→    contactPhone: "+234 700 000 0003",
+   425→   425→    whatsapp: "+234 700 000 0003",
+   426→   426→    website: {
+   427→   427→      siteTitle: "Willowmere School", // wizard is incomplete: this stays a draft
+   428→   428→      heroHeading: "Roots and wings",
+   429→   429→      primaryColor: "#9f1239",
+   430→   430→      secondaryColor: "#6b0f2a",
+   431→   431→      accentColor: "#db2777",
+   432→   432→      logoMark: "star",
+   433→   433→      publicationStatus: "draft",
+   434→   434→      onboardingStep: 3, // mid-wizard
+   435→   435→    },
+   436→   436→    sections: [
+   437→   437→      section("about", "About", 1, { history: "", mission: "", vision: "", coreValues: [], leadership: [], principalMessage: { title: "Principal's Message", body: "" }, facilities: [] }),
+   438→   438→      section("academics", "Academics", 2, { intro: "", approach: "", levels: [], departments: [] }),
+   439→   439→      section("admissions", "Admissions", 3, { session: "", classesAvailable: [], requirements: [], procedure: [], requiredDocuments: [], entranceExamInfo: "", deadlines: "", feesNote: "", scholarships: "", faq: [], contactEmail: "", contactPhone: "" }, { mandatory: true }),
+   440→   440→      section("student-life", "Student Life", 4, { intro: "", clubs: [], activities: [], sports: "" }),
+   441→   441→      section("parents", "Parents", 5, { intro: "", communication: "", calendar: "" }),
+   442→   442→      section("news", "News", 6, { intro: "" }),
+   443→   443→      section("gallery", "Gallery", 7, { intro: "" }),
+   444→   444→      section("contact", "Contact", 8, { officeHours: "", note: "" }, { mandatory: true }),
+   445→   445→      section("home-extras", "Home extras", 99, { introduction: "", features: [], stats: [], testimonials: [], admissionAnnouncement: "" }),
+   446→   446→    ],
+   447→   447→  });
+   448→   448→
+   449→   449→  await db.galleryItem.create({
+   450→   450→    data: { schoolId: willowmere.id, title: "The willow tree", caption: "The tree the school is named for.", category: "Campus", gradientFrom: "#9f1239", gradientTo: "#6b0f2a" },
+   451→   451→  });
+   452→   452→
+   453→   453→  // ---------------- Portal users --------------------------------------------
+   454→   454→  const mkUser = (data: { schoolId: string | null; email: string; fullName: string; role: string }) =>
+   455→   455→    db.portalUser.create({ data: { ...data, passwordHash: pw } });
+   456→   456→
+   457→   457→  await mkUser({ schoolId: null, email: "super@creexam.app", fullName: "Platform Super Admin", role: "SUPER_ADMIN" });
+   458→   458→  await mkUser({ schoolId: crestfield.id, email: "principal@crestfield.edu", fullName: "Mrs. Adaeze Okonkwo", role: "SCHOOL_ADMIN" });
+   459→   459→  await mkUser({ schoolId: harborlight.id, email: "provost@harborlight.edu", fullName: "Dr. Folake Adeyemi", role: "SCHOOL_ADMIN" });
+   460→   460→  await mkUser({ schoolId: willowmere.id, email: "head@willowmere.edu", fullName: "Mr. Daniel Nwosu", role: "SCHOOL_ADMIN" });
+   461→   461→  await mkUser({ schoolId: crestfield.id, email: "teacher@crestfield.edu", fullName: "Mr. Tunde Bakare", role: "TEACHER" });
+   462→   462→  await mkUser({ schoolId: harborlight.id, email: "teacher@harborlight.edu", fullName: "Mr. Yusuf Danjuma", role: "TEACHER" });
+   463→   463→
+   464→   464→  // classes
+   465→   465→  const caP5 = await db.classRoom.create({ data: { schoolId: crestfield.id, name: "Primary 5", level: "primary" } });
+   466→   466→  const caJ2 = await db.classRoom.create({ data: { schoolId: crestfield.id, name: "JSS 2", level: "jss" } });
+   467→   467→  const caS3 = await db.classRoom.create({ data: { schoolId: crestfield.id, name: "SS 3", level: "sss" } });
+   468→   468→  const hcJ1 = await db.classRoom.create({ data: { schoolId: harborlight.id, name: "JSS 1", level: "jss" } });
+   469→   469→  const wsP2 = await db.classRoom.create({ data: { schoolId: willowmere.id, name: "Primary 2", level: "primary" } });
+   470→   470→
+   471→   471→  // students
+   472→   472→  const mkStudent = (d: { schoolId: string; fullName: string; classId: string; adm: string }) =>
+   473→   473→    db.student.create({ data: { schoolId: d.schoolId, fullName: d.fullName, classId: d.classId, admissionNumber: d.adm } });
+   474→   474→
+   475→   475→  const chidinma = await mkStudent({ schoolId: crestfield.id, fullName: "Chidinma Eze", classId: caP5.id, adm: "CA/2020/018" });
+   476→   476→  const somto = await mkStudent({ schoolId: crestfield.id, fullName: "Somto Eze", classId: caJ2.id, adm: "CA/2023/101" });
+   477→   477→  const ada = await mkStudent({ schoolId: crestfield.id, fullName: "Adaora Obi", classId: caJ2.id, adm: "CA/2023/102" });
+   478→   478→  const femi = await mkStudent({ schoolId: harborlight.id, fullName: "Femi Alade", classId: hcJ1.id, adm: "HC/2025/014" });
+   479→   479→  await mkStudent({ schoolId: willowmere.id, fullName: "Ijeoma Nwosu", classId: wsP2.id, adm: "WS/2024/003" });
+   480→   480→
+   481→   481→  // student login account for one crestfield student
+   482→   482→  const studentUser = await mkUser({ schoolId: crestfield.id, email: "student@crestfield.edu", fullName: "Chidinma Eze", role: "STUDENT" });
+   483→   483→  await db.student.update({ where: { id: chidinma.id }, data: { userId: studentUser.id } });
+   484→   484→
+   485→   485→  // parent with two children at crestfield
+   486→   486→  const parentUser = await mkUser({ schoolId: crestfield.id, email: "parent@crestfield.edu", fullName: "Mrs. Chidinma Eze", role: "PARENT" });
+   487→   487→  await db.parentChildLink.createMany({
+   488→   488→    data: [
+   489→   489→      { schoolId: crestfield.id, parentUserId: parentUser.id, studentId: chidinma.id },
+   490→   490→      { schoolId: crestfield.id, parentUserId: parentUser.id, studentId: somto.id },
+   491→   491→    ],
+   492→   492→  });
+   493→   493→  const hlParent = await mkUser({ schoolId: harborlight.id, email: "parent@harborlight.edu", fullName: "Mr. & Mrs. Alade", role: "PARENT" });
+   494→   494→  await db.parentChildLink.create({ data: { schoolId: harborlight.id, parentUserId: hlParent.id, studentId: femi.id } });
+   495→   495→
+   496→   496→  // results
+   497→   497→  const term = "First Term 2025/2026";
+   498→   498→  const results = [
+   499→   499→    { studentId: chidinma.id, name: "Chidinma Eze" },
+   500→   500→    { studentId: somto.id, name: "Somto Eze" },
+   501→   501→    { studentId: femi.id, name: "Femi Alade" },
+   502→   502→  ];
+   503→   503→  for (const r of results) {
+   504→   504→    const rows = [
+   505→   505→      { subject: "English", score: 82 }, { subject: "Mathematics", score: 76 },
+   506→   506→      { subject: "Basic Science", score: 88 }, { subject: "Social Studies", score: 71 },
+   507→   507→      { subject: "Civic Education", score: 90 }, { subject: "ICT", score: 85 },
+   508→   508→    ];
+   509→   509→    const schoolId = r.studentId === femi.id ? harborlight.id : crestfield.id;
+   510→   510→    await db.resultRecord.createMany({
+   511→   511→      data: rows.map((row) => ({
+   512→   512→        schoolId,
+   513→   513→        studentId: r.studentId,
+   514→   514→        subject: row.subject,
+   515→   515→        term,
+   516→   516→        score: row.score,
+   517→   517→        grade: row.score >= 75 ? "A" : row.score >= 65 ? "B" : row.score >= 55 ? "C" : "D",
+   518→   518→      })),
+   519→   519→    });
+   520→   520→  }
+   521→   521→
+   522→   522→  // one pre-existing enquiry to show the inbox populated
+   523→   523→  await db.admissionEnquiry.create({
+   524→   524→    data: {
+   525→   525→      schoolId: crestfield.id,
+   526→   526→      referenceCode: "CA-2026-K4TM2P",
+   527→   527→      studentFirstName: "Kaine", studentLastName: "Adeyemi",
+   528→   528→      studentDob: "2018-04", studentGender: "male",
+   529→   529→      classApplied: "Primary 2",
+   530→   530→      guardianName: "Mrs. Bisi Adeyemi", guardianEmail: "bisi.adeyemi@example.com",
+   531→   531→      guardianPhone: "+234 800 000 0000", guardianRelationship: "Parent",
+   532→   532→      previousSchool: "Little Steps Nursery",
+   533→   533→      notes: "Asked about the bus route from GRA.",
+   534→   534→      status: "new",
+   535→   535→    },
+   536→   536→  });
+   537→   537→
+   538→   538→  console.log("Seed complete.");
+   539→   539→  console.log(`Schools: crestfield (published) / harborlight (published) / willowmere (draft)`);
+   540→   540→}
+   541→   541→
+   542→   542→main()
+   543→   543→  .catch((e) => { console.error(e); process.exit(1); })
+   544→   544→  .finally(() => db.$disconnect());
+   545→   545→

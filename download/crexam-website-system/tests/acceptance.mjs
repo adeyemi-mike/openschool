@@ -264,6 +264,19 @@ async function main() {
       Buffer.compare(crestImg.buf, harborImg.buf) !== 0,
     `crest ${crestImg.type} vs harbor ${harborImg.type} — bytes differ`);
 
+  // Regression: the Branding tab saves the FULL profile draft — including
+  // nullable columns serialised as null and extra row fields (id, schoolId,
+  // templateKey…). That payload shape must validate: previously every null
+  // failed ProfileConfigSchema (optional() only allows undefined) and each
+  // branding save from the UI returned HTTP 400.
+  const adminForDraft = await api("GET", "/api/admin/website", undefined, CA);
+  const fullDraft = { ...adminForDraft.json.profile, heroMediaId: crestHeroId };
+  const fullDraftSave = await api("POST", "/api/admin/website", { action: "updateProfile", payload: fullDraft }, CA);
+  const fullDraftCheck = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  record("P1", "the full branding draft round-trips (nullable columns arrive as null)",
+    fullDraftSave.status === 200 && fullDraftCheck.json.profile.media?.heroDesktop?.url?.includes(crestHeroId),
+    `HTTP ${fullDraftSave.status} — hero preserved through the round-trip`);
+
   // public serving of a published image + responsive variants
   const desktopImg = await apiRaw(`/api/media/${crestHeroId}?v=desktop`);
   const mobileImg = await apiRaw(`/api/media/${crestHeroId}?v=mobile`);
@@ -475,6 +488,17 @@ async function main() {
   record("P1", "setup wizard progress is tracked per school",
     step.status === 200 && willowData.json?.profile?.onboardingStep >= 6,
     `willowmere onboardingStep = ${willowData.json?.profile?.onboardingStep}`);
+
+  // Regression (full-draft round-trip on a mostly-unconfigured school):
+  // willowmere's profile serialises many nulls (tagline, hero description,
+  // CTA labels, SEO fields…). The Branding tab's whole-draft save must
+  // validate instead of failing on each null column.
+  const willowFull = await api("POST", "/api/admin/website", {
+    action: "updateProfile", payload: willowData.json.profile,
+  }, WA);
+  record("P1", "a mostly-unconfigured school's full branding draft round-trips nulls",
+    willowFull.status === 200,
+    `HTTP ${willowFull.status}${willowFull.status !== 200 ? ": " + (willowFull.json?.error ?? "") : ""}`);
 
   // Publish gating: incomplete site cannot publish
   const willowPublish = await api("POST", "/api/admin/website", { action: "publish" }, WA);
@@ -825,6 +849,13 @@ async function main() {
   await api("POST", "/api/admin/website", { action: "galleryDelete", payload: { id: gal.json.id } }, CA2);
   await api("POST", "/api/admin/website", { action: "domainRemove", payload: { id: domId } }, CA2);
   if (dom2Id) await api("POST", "/api/admin/website", { action: "domainRemove", payload: { id: dom2Id } }, CA2);
+  // Re-activate the seeded demo domain: the one-active-domain test above
+  // deactivated crestfieldacademy.edu.ng, and without this the platform
+  // directory would fall back to the slug after every suite run.
+  const seededDomainId = domList1.json.domains.find((d) => d.domain === "crestfieldacademy.edu.ng")?.id;
+  if (seededDomainId) {
+    await api("POST", "/api/admin/website", { action: "domainActivate", payload: { id: seededDomainId } }, CA2).catch(() => {});
+  }
   await api("POST", "/api/admin/website", { action: "updateProfile", payload: { primaryColor: beforeColor } }, CA2);
   const originalMission = adminDataCrest.json.sections.find((s) => s.sectionKey === "about").content.mission;
   await api("POST", "/api/admin/website", {

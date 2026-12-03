@@ -151,7 +151,7 @@ async function main() {
         ],
       }),
       section("admissions", "Admissions", 3, {
-        session: "2026/2027 Academic Session",
+        session: "2027/2028 Academic Session",
         classesAvailable: ["Creche", "KG 1", "KG 2", "Primary 1", "Primary 3", "Primary 5", "JSS 1", "SS 1"],
         requirements: [
           "Completed application form (online or at the school office)",
@@ -167,7 +167,7 @@ async function main() {
         ],
         requiredDocuments: ["Birth certificate", "2 passport photographs", "Immunisation record (early years)", "Previous report card"],
         entranceExamInfo: "Entrance assessments hold on selected Saturdays from 9:00am in the school hall.",
-        deadlines: "Applications for 2026/2027 close on 31 July 2026. Spaces in Primary 1 and JSS 1 are limited.",
+        deadlines: "Applications for 2027/2028 close on 31 July 2027. Spaces in Primary 1 and JSS 1 are limited.",
         feesNote: "Termly fees are published in the fee schedule at the school office; instalment plans are available on request.",
         scholarships: "Two merit scholarships are awarded each year to outstanding SS 1 entrants from the entrance assessment results.",
         faq: [
@@ -224,15 +224,15 @@ async function main() {
           { name: "Mrs. Chidinma Eze", role: "Parent, Primary 4 & JSS 2", quote: "The teachers know my children individually. Reports are honest, kind and specific." },
           { name: "Mr. Emeka Ubaka", role: "Parent, SS 3", quote: "From JS1 my son became organised and confident. The portal shows his results before I even ask." },
         ],
-        admissionAnnouncement: "Applications for the 2026/2027 session are open — classes are filling fast.",
+        admissionAnnouncement: "Applications for the 2027/2028 session are open — early applications are encouraged.",
       }),
     ],
   });
 
   await db.newsItem.createMany({
     data: [
-      { schoolId: crestfield.id, title: "2026/2027 admissions now open", body: "Applications are now open for the 2026/2027 academic session for Creche through SS 1. Apply directly through the Admissions page — the online form takes about ten minutes.", category: "Admissions", isPublished: true, publishedAt: new Date("2026-11-20") },
-      { schoolId: crestfield.id, title: "Inter-house sports festival holds 12 February", body: "The termly inter-house athletics festival takes place on the main field from 8:00am. Parents are welcome; houses should confirm kit with class teachers.", category: "Sports", isPublished: true, publishedAt: new Date("2026-11-08") },
+      { schoolId: crestfield.id, title: "2027/2028 admissions now open", body: "Applications are now open for the 2027/2028 academic session for Creche through SS 1. Apply directly through the Admissions page — the online form takes about ten minutes.", category: "Admissions", isPublished: true, publishedAt: new Date("2026-11-20") },
+      { schoolId: crestfield.id, title: "Inter-house sports festival holds 12 February 2027", body: "The termly inter-house athletics festival takes place on the main field from 8:00am. Parents are welcome; houses should confirm kit with class teachers.", category: "Sports", isPublished: true, publishedAt: new Date("2026-11-08") },
       { schoolId: crestfield.id, title: "Robotics club wins regional fair", body: "The Crestfield Robotics & Coding Club placed first at the regional schools robotics fair with their line-following rover. Congratulations to the team and Mr. Bakare.", category: "Achievement", isPublished: true, publishedAt: new Date("2026-10-15") },
       { schoolId: crestfield.id, title: "PTA meeting minutes — draft", body: "Draft minutes pending approval; not yet published.", category: "Administration", isPublished: false },
     ],
@@ -328,7 +328,7 @@ async function main() {
         ],
       }),
       section("admissions", "Admissions", 3, {
-        session: "2026/2027 Academic Session",
+        session: "2027/2028 Academic Session",
         classesAvailable: ["JSS 1", "JSS 2", "SS 1"],
         requirements: [
           "Completed application form",
@@ -342,8 +342,8 @@ async function main() {
           { step: "3. Offer", detail: "Offers within two weeks of assessment." },
         ],
         requiredDocuments: ["Birth certificate", "Last two report cards", "2 photographs"],
-        entranceExamInfo: "Assessments hold monthly on campus from February to July.",
-        deadlines: "JSS 1 applications close 31 July 2026.",
+        entranceExamInfo: "Assessments hold monthly on campus from February to July 2027 for the 2027/2028 intake.",
+        deadlines: "JSS 1 applications for 2027/2028 close 31 July 2027.",
         feesNote: "See the published fee schedule; STEM lab fee included.",
         scholarships: "One full engineering scholarship per year for the top entrance score.",
         faq: [{ q: "Is boarding available?", a: "Yes — weekly boarding with a study timetable." }],
@@ -383,14 +383,14 @@ async function main() {
           { label: "STEM teachers", value: "18" },
         ],
         testimonials: [], // unconfigured: hidden publicly, never invented
-        admissionAnnouncement: "JSS 1 assessment dates for 2026/2027 are published.",
+        admissionAnnouncement: "JSS 1 assessment dates for the 2027/2028 intake are published.",
       }),
     ],
   });
 
   await db.newsItem.createMany({
     data: [
-      { schoolId: harborlight.id, title: "Demo Day 2026 date announced", body: "The annual Demo Day holds on 28 May 2026. Each SS cohort will present capstone projects to a panel of engineers and founders.", category: "Events", isPublished: true, publishedAt: new Date("2026-11-15") },
+      { schoolId: harborlight.id, title: "Demo Day 2027 date announced", body: "The annual Demo Day holds on 28 May 2027. Each SS cohort will present capstone projects to a panel of engineers and founders.", category: "Events", isPublished: true, publishedAt: new Date("2026-11-15") },
       { schoolId: harborlight.id, title: "New fabrication studio equipment installed", body: "Two additional 3D printers and an electronics bench were installed over the mid-term break.", category: "Campus", isPublished: true, publishedAt: new Date("2026-10-30") },
     ],
   });
@@ -494,7 +494,7 @@ async function main() {
   await db.parentChildLink.create({ data: { schoolId: harborlight.id, parentUserId: hlParent.id, studentId: femi.id } });
 
   // results
-  const term = "First Term 2025/2026";
+  const term = "First Term 2026/2027";
   const results = [
     { studentId: chidinma.id, name: "Chidinma Eze" },
     { studentId: somto.id, name: "Somto Eze" },

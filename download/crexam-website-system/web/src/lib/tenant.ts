@@ -67,7 +67,10 @@ export async function getSiteBundle(
   const sections = await Promise.all(
     school.sections
       .filter((s) => opts.preview || s.isEnabled) // hide disabled sections publicly
-      .filter((s) => s.sectionKey !== "home-extras" || opts.preview)
+      // NOTE: "home-extras" is not a nav section (the site view filters it out of
+      // the nav), but its configured content powers the public home page —
+      // introduction, stats, features, testimonials and the admission banner —
+      // so it must ship in the public bundle as well, not only in preview.
       .map(async (s) => {
         const content = parseSectionContent(s.sectionKey, s.content);
         // Resolve the section cover + leadership portraits from the Media

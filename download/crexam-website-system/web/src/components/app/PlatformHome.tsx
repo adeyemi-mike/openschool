@@ -2,7 +2,6 @@
 
 // CREXAM platform home: the public face of the multi-tenant system.
 // Shows published tenant websites rendered from the same shared engine.
-import { useState } from "react";
 import { useApi } from "@/lib/client";
 import { Link, navigate } from "@/components/app/router";
 import { useSession } from "@/components/app/session";
@@ -11,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LogoMark } from "@/components/site/procedural";
 import {
-  School2, LogIn, Globe2, LayoutTemplate, ShieldCheck, ArrowRight, ChevronDown, Info,
+  School2, LogIn, Globe2, LayoutTemplate, ShieldCheck, ArrowRight,
 } from "lucide-react";
 
 type DirectorySchool = {
@@ -31,7 +30,6 @@ type DirectorySchool = {
 export default function PlatformHome() {
   const { data } = useApi<{ schools: DirectorySchool[] }>("/api/public/directory");
   const { user } = useSession();
-  const [showDemo, setShowDemo] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -150,34 +148,9 @@ export default function PlatformHome() {
       </main>
 
       <footer className="border-t mt-auto">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-sm text-muted-foreground">
-          <p>CREXAM — a PillarsConnect platform · Reference implementation</p>
-          <button
-            onClick={() => setShowDemo((v) => !v)}
-            className="flex items-center gap-1.5 underline underline-offset-4 hover:text-foreground"
-          >
-            <Info className="w-4 h-4" aria-hidden /> Demo accounts <ChevronDown className={`w-4 h-4 transition-transform ${showDemo ? "rotate-180" : ""}`} aria-hidden />
-          </button>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 text-sm text-muted-foreground">
+          <p>CREXAM — a PillarsConnect platform</p>
         </div>
-        {showDemo && (
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-6">
-            <Card>
-              <CardContent className="p-4 text-sm">
-                <p className="mb-2 font-medium">Demo accounts (password <code className="px-1 rounded bg-muted">Demo@1234</code>):</p>
-                <ul className="grid gap-1.5 sm:grid-cols-2 text-muted-foreground">
-                  <li>super@creexam.app — platform super admin</li>
-                  <li>principal@crestfield.edu — Crestfield school admin</li>
-                  <li>provost@harborlight.edu — Harborlight school admin</li>
-                  <li>head@willowmere.edu — Willowmere admin (draft site wizard)</li>
-                  <li>teacher@crestfield.edu — teacher</li>
-                  <li>parent@crestfield.edu — parent (2 children)</li>
-                  <li>student@crestfield.edu — student</li>
-                  <li>parent@harborlight.edu — parent at another school</li>
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
-        )}
       </footer>
     </div>
   );

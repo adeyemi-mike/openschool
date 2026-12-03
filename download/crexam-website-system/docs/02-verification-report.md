@@ -3,14 +3,14 @@
 **Scope of this report:** the five verification priorities **plus the
 Media Library** were exercised against
 the live CREXAM reference implementation (Next.js + Prisma/SQLite port of the
-shared-tenant design) running in the development environment on 2026-12-03,
+shared-tenant design) running in the development environment on 2026-12-03/04,
 plus browser journeys through the real UI. Production artifacts (Supabase
 migrations, RLS, Edge Functions) are provided in this package **for your
 Supabase project** and were NOT applied to any production database — the
 production-side checks to execute after applying them are listed at the end.
 
 Nothing below is claimed without an execution trace: the full machine-readable
-results are in `tests/acceptance-results.json` (84/84 passed), and the suite
+results are in `tests/acceptance-results.json` (86/86 passed), and the suite
 itself is `tests/acceptance.mjs` (re-runnable).
 
 ---
@@ -35,7 +35,7 @@ itself is `tests/acceptance.mjs` (re-runnable).
 | 14 | Owning admin can **preview** the unpublished site (preview bundle with draft content) | PASS |
 | 15 | Unpublish → 404 → republish → 200 round-trip controls public visibility | PASS |
 
-## Priority 1b — Media Library (22/22 executed, all passed)
+## Priority 1b — Media Library (24/24 executed, all passed)
 
 | # | Verification (executed over HTTP against the live app) | Result |
 |---|---|---|
@@ -61,6 +61,8 @@ itself is `tests/acceptance.mjs` (re-runnable).
 | 20 | SVG uploads with active content (script/handlers) are screened out | PASS |
 | 21 | Safe SVG logos accepted for the logo & favicon category only | PASS |
 | 22 | Deleting an image that is still in use is blocked with a usage list (409) | PASS |
+| 23 | **Regression:** the full branding draft round-trips — nullable columns arrive as `null` (previously every branding save from the UI returned HTTP 400; fixed in `ProfileConfigSchema`) | PASS |
+| 24 | **Regression:** a mostly-unconfigured school's (willowmere) full branding draft round-trips many `null` fields | PASS |
 
 **Browser journeys additionally executed:** school-admin login through the
 school-branded portal entry; Website Management module rendered with all
@@ -176,6 +178,39 @@ Story" — configurable nav labels working). Page `<title>` resolves per tenant
 
 ---
 
+## Corrections applied in this verification pass (2026-12-04)
+
+Five issues were found by the audit and fixed, each with a regression test
+where applicable:
+
+1. **Branding save from the UI always failed (HTTP 400).** The Branding tab
+   sends the full profile draft; unset database columns serialise as `null`,
+   but `ProfileConfigSchema` used zod `.optional()` (undefined-only), so every
+   save with any unconfigured field failed. Fixed by making all nullable
+   columns accept `null`; covered by regression tests #23–24 above.
+2. **`home-extras` content never reached the public bundle.** The tenant
+   bundle builder excluded the home-extras section from public mode, so the
+   configured homepage introduction, stats, features, testimonials and the
+   admission announcement silently never rendered on the public site (only
+   in admin preview). Fixed in the bundle builder; the admission banner now
+   renders publicly.
+3. **Expired demonstration dates.** The seeded demo advertised a 31 July
+   2026 application deadline, "Demo Day … 28 May 2026" and First Term
+   2025/2026 results — all in the past. Updated to the upcoming intake
+   (2027/2028, deadline 31 July 2027, Demo Day 28 May 2027, sports festival
+   12 February 2027, First Term 2026/2027).
+4. **Unsafe public demo credentials.** The public platform home displayed
+   a "Demo accounts" disclosure listing every demo email with the shared
+   password. Removed from the public UI entirely (both the live reference
+   app and this package's copy); test-only credentials remain only in the
+   non-public test suite.
+5. **Test-suite hygiene.** The domain suite's one-active-domain check left
+   the seeded demo domain deactivated after every run (the platform
+   directory silently fell back to the slug). The cleanup now re-activates
+   `crestfieldacademy.edu.ng` so the demo environment stays intact.
+
+---
+
 ## What has NOT been executed (honest gaps — run these after applying to production)
 
 1. **Supabase RLS assertions on your project.** The RLS migration is provided
@@ -198,4 +233,4 @@ Story" — configurable nav labels working). Page `<title>` resolves per tenant
 - `tests/acceptance.mjs` — the executable suite (run `node tests/acceptance.mjs`
   with the reference app on :3000).
 - `tests/acceptance-results.json` — machine-readable results of the final run
-  (executed 2026-12-03T11:03:59Z, 53/53 passed, 0 failed).
+  (executed 2026-12-03T16:14:57Z / 2026-12-04 session, 86/86 passed, 0 failed).

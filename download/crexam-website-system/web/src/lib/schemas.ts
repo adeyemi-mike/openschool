@@ -155,26 +155,29 @@ export const DEFAULT_SECTION_LABELS: Record<string, string> = {
 export const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 export const ProfileConfigSchema = z.object({
-  siteTitle: shortText.optional(),
-  tagline: shortText.optional(),
-  heroHeading: shortText.optional(),
-  heroDescription: para.optional(),
-  heroPrimaryCta: shortText.optional(),
-  heroSecondaryCta: shortText.optional(),
+  // Nullable fields round-trip: the admin UI sends the full profile draft,
+  // and unset database columns serialise as null — so every nullable column
+  // must validate as null here (zod's .optional() alone only allows undefined).
+  siteTitle: shortText.nullable().optional(),
+  tagline: para.nullable().optional(),
+  heroHeading: shortText.nullable().optional(),
+  heroDescription: para.nullable().optional(),
+  heroPrimaryCta: shortText.nullable().optional(),
+  heroSecondaryCta: shortText.nullable().optional(),
   headingFont: z.enum(["serif", "sans"]).optional(),
   primaryColor: z.string().regex(HEX_COLOR).optional(),
-  secondaryColor: z.string().regex(HEX_COLOR).or(z.literal("")).optional(),
-  accentColor: z.string().regex(HEX_COLOR).or(z.literal("")).optional(),
-  logoMark: z.enum(["shield", "book", "star", "arch"]).optional(),
-  heroImage: z.enum(["gradient-1", "gradient-2", "gradient-3"]).optional(),
+  secondaryColor: z.string().regex(HEX_COLOR).or(z.literal("")).nullable().optional(),
+  accentColor: z.string().regex(HEX_COLOR).or(z.literal("")).nullable().optional(),
+  logoMark: z.enum(["shield", "book", "star", "arch"]).nullable().optional(),
+  heroImage: z.enum(["gradient-1", "gradient-2", "gradient-3"]).nullable().optional(),
   // Uploaded media slots (MediaAsset ids, ownership enforced server-side).
-  // An empty string clears the slot.
-  logoMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
-  heroMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
-  heroMobileMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
-  ogMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
-  seoTitle: shortText.optional(),
-  seoDescription: para.optional(),
+  // null or "" clears the slot.
+  logoMediaId: z.string().trim().max(64).or(z.literal("")).nullable().optional(),
+  heroMediaId: z.string().trim().max(64).or(z.literal("")).nullable().optional(),
+  heroMobileMediaId: z.string().trim().max(64).or(z.literal("")).nullable().optional(),
+  ogMediaId: z.string().trim().max(64).or(z.literal("")).nullable().optional(),
+  seoTitle: shortText.nullable().optional(),
+  seoDescription: para.nullable().optional(),
   publicationStatus: z.enum(PUBLICATION_STATUSES).optional(),
 });
 export type ProfileConfig = z.infer<typeof ProfileConfigSchema>;

@@ -1,0 +1,10 @@
+import { PrismaClient } from "@prisma/client";
+const db = new PrismaClient();
+const school = await db.school.findUnique({ where: { slug: "crestfield" }, include: { website: true } });
+console.log("heroMediaId:", school?.website?.heroMediaId);
+console.log("heroMobileMediaId:", school?.website?.heroMobileMediaId);
+console.log("logoMediaId:", school?.website?.logoMediaId);
+console.log("publicationStatus:", school?.website?.publicationStatus);
+const media = await db.mediaAsset.findMany({ select: { id: true, title: true, category: true, status: true } });
+console.log("media assets:", JSON.stringify(media, null, 1));
+await db.$disconnect();
