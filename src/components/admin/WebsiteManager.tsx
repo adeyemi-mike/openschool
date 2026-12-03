@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard, Wand2, ListOrdered, Palette, ClipboardList, Newspaper,
-  Images, Inbox, Link2, Globe2, Search, Rocket,
+  Images, ImagePlus, Inbox, Link2, Globe2, Search, Rocket,
 } from "lucide-react";
 
 import OverviewTab from "@/components/admin/tabs/OverviewTab";
@@ -21,6 +21,7 @@ import BrandingTab from "@/components/admin/tabs/BrandingTab";
 import AdmissionsTab from "@/components/admin/tabs/AdmissionsTab";
 import NewsTab from "@/components/admin/tabs/NewsTab";
 import GalleryTab from "@/components/admin/tabs/GalleryTab";
+import MediaLibraryTab from "@/components/admin/tabs/MediaLibraryTab";
 import EnquiriesTab from "@/components/admin/tabs/EnquiriesTab";
 import DomainTab from "@/components/admin/tabs/DomainTab";
 import SeoTab from "@/components/admin/tabs/SeoTab";
@@ -34,6 +35,7 @@ const TABS = [
   { key: "admissions", label: "Admissions", icon: ClipboardList },
   { key: "news", label: "News & Announcements", icon: Newspaper },
   { key: "gallery", label: "Gallery", icon: Images },
+  { key: "media", label: "Media Library", icon: ImagePlus },
   { key: "enquiries", label: "Enquiries", icon: Inbox },
   { key: "portals", label: "Portal Links", icon: Link2 },
   { key: "domain", label: "Domain", icon: Globe2 },
@@ -95,6 +97,7 @@ export default function WebsiteManager({ section }: { section: string }) {
               {tab === "admissions" && <AdmissionsTab data={admin.data} refresh={admin.refresh} />}
               {tab === "news" && <NewsTab data={admin.data} refresh={admin.refresh} />}
               {tab === "gallery" && <GalleryTab data={admin.data} refresh={admin.refresh} />}
+              {tab === "media" && <MediaLibraryTab />}
               {tab === "enquiries" && <EnquiriesTab data={admin.data} refresh={admin.refresh} />}
               {tab === "portals" && <PortalLinksTab data={admin.data} />}
               {tab === "domain" && <DomainTab data={admin.data} refresh={admin.refresh} />}

@@ -1,6 +1,6 @@
 {
-  "total": 53,
-  "passed": 53,
+  "total": 84,
+  "passed": 84,
   "failed": 0,
   "results": [
     {
@@ -19,8 +19,8 @@
       "priority": "P1",
       "id": "school admin can read own website configuration",
       "ok": {
-        "id": "cmx7g5v0d0001mlpgvluscbgf",
-        "schoolId": "cmx7g5v0d0000mlpghoe1pa3k",
+        "id": "cmx7gh0u40001ml85dgjx8zlz",
+        "schoolId": "cmx7gh0u40000ml8554dyxgfs",
         "templateKey": "classic",
         "siteTitle": "Crestfield Academy",
         "tagline": "Knowledge, Character, Service",
@@ -34,12 +34,16 @@
         "accentColor": "#e9b44c",
         "logoMark": "shield",
         "heroImage": "gradient-1",
+        "logoMediaId": null,
+        "heroMediaId": null,
+        "heroMobileMediaId": null,
+        "ogMediaId": null,
         "publicationStatus": "published",
         "isEnabled": true,
         "seoTitle": "Crestfield Academy | Nursery, Primary & Secondary School",
         "seoDescription": "Crestfield Academy offers nursery, primary and secondary education focused on academic excellence and character. Apply for admission online.",
         "onboardingStep": 9,
-        "updatedAt": "2026-12-03T11:03:57.758Z"
+        "updatedAt": "2026-12-03T14:33:18.700Z"
       },
       "detail": "status published, 9 sections, 4 news, 6 gallery items"
     },
@@ -102,6 +106,180 @@
       "id": "gallery item is managed and served publicly",
       "ok": true,
       "detail": "gallery item visible in public bundle"
+    },
+    {
+      "priority": "P1",
+      "id": "media library API rejects unauthenticated access",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "priority": "P1",
+      "id": "media library API rejects non-admin roles",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "priority": "P1",
+      "id": "school admin can upload a hero image with full metadata",
+      "ok": true,
+      "detail": "id=cmx7npqxt006nmjweefru6wdt, variants=original,desktop,mobile,thumb,og"
+    },
+    {
+      "priority": "P1",
+      "id": "a second school uploads its own different hero image",
+      "ok": true,
+      "detail": "id=cmx7npr2f006rmjwet301vbu1"
+    },
+    {
+      "priority": "P2",
+      "id": "each school's media library lists only its own uploads",
+      "ok": true,
+      "detail": "harborlight library: 1 asset(s), crestfield hero absent"
+    },
+    {
+      "priority": "P1",
+      "id": "two schools set different heroes and each public site serves its OWN image",
+      "ok": true,
+      "detail": "crest image/webp vs harbor image/webp — bytes differ"
+    },
+    {
+      "priority": "P1",
+      "id": "uploaded images get responsive variants served publicly",
+      "ok": true,
+      "detail": "desktop image/webp 2678B, mobile 672B, thumb 366B"
+    },
+    {
+      "priority": "P1",
+      "id": "a separate mobile hero image is served on small screens",
+      "ok": true,
+      "detail": "heroMobile.mobileUrl=/api/media/cmx7nprg0006zmjwey6wy83dr?v=mobile (image/webp)"
+    },
+    {
+      "priority": "P1",
+      "id": "the Open Graph image slot resolves in the public bundle",
+      "ok": true,
+      "detail": "og image part of the published bundle"
+    },
+    {
+      "priority": "P1",
+      "id": "draft images are hidden from visitors but visible to the owning admin",
+      "ok": true,
+      "detail": "anonymous=404, owning admin=200, student=404"
+    },
+    {
+      "priority": "P1",
+      "id": "a draft image used as the hero stays out of the public bundle (preview-only)",
+      "ok": true,
+      "detail": "public bundle: heroDesktop null; preview: resolves"
+    },
+    {
+      "priority": "P1",
+      "id": "gallery item can be created pointing at a media-library image",
+      "ok": true,
+      "detail": "gallery id=cmx7nps3w007nmjwe9yb9pa3n"
+    },
+    {
+      "priority": "P1",
+      "id": "multiple uploaded gallery images display with captions and alt text",
+      "ok": true,
+      "detail": "3 gallery images in public bundle, 3/3 served"
+    },
+    {
+      "priority": "P1",
+      "id": "news articles can carry a cover image from the library",
+      "ok": true,
+      "detail": "cover resolved in the public bundle"
+    },
+    {
+      "priority": "P1",
+      "id": "image metadata (title, caption, alt text, category) is editable",
+      "ok": true,
+      "detail": "metadata updated and re-read"
+    },
+    {
+      "priority": "P1",
+      "id": "focal-point repositioning regenerates crops server-side",
+      "ok": true,
+      "detail": "focal (0.5,0.5)->(0.2,0.3), thumb re-served 200"
+    },
+    {
+      "priority": "P1",
+      "id": "replacing an image keeps its id and updates every place it is used",
+      "ok": true,
+      "detail": "same id, new bytes — hero reference stays valid"
+    },
+    {
+      "priority": "P1",
+      "id": "non-image files claiming to be images are rejected",
+      "ok": true,
+      "detail": "HTTP 400: The file is not a valid image (could not be decoded)."
+    },
+    {
+      "priority": "P1",
+      "id": "oversized files (over 8 MB) are rejected",
+      "ok": true,
+      "detail": "HTTP 400: File is too large (9.0 MB). The limit is 8 MB."
+    },
+    {
+      "priority": "P1",
+      "id": "under-dimensioned hero images are rejected with guidance",
+      "ok": true,
+      "detail": "HTTP 400: Desktop hero images should be at least 1200×600 (1600×900 recommended). Uploaded image is 800×300."
+    },
+    {
+      "priority": "P1",
+      "id": "SVG uploads with active content are screened out",
+      "ok": true,
+      "detail": "HTTP 400: The SVG contains active content (scripts or event handlers) and was rejected."
+    },
+    {
+      "priority": "P1",
+      "id": "safe SVG logos are accepted for the logo & favicon category",
+      "ok": true,
+      "detail": "id=cmx7nptsg008lmjwev3i7vi16"
+    },
+    {
+      "priority": "P2",
+      "id": "another school cannot read a media asset's details",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P2",
+      "id": "another school cannot update a media asset",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P2",
+      "id": "another school cannot replace a media asset's file",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P2",
+      "id": "attempted cross-school tampering leaves the image intact",
+      "ok": true,
+      "detail": "bytes unchanged after the attempted replace"
+    },
+    {
+      "priority": "P2",
+      "id": "another school cannot delete a media asset",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "priority": "P2",
+      "id": "referencing another school's media id in a config slot is rejected",
+      "ok": true,
+      "detail": "HTTP 400: That image does not belong to your school's media library."
+    },
+    {
+      "priority": "P1",
+      "id": "deleting an image that is still in use is blocked with a usage list",
+      "ok": true,
+      "detail": "HTTP 409: This image is still in use (Homepage hero (desktop)). Remove it from those places first."
     },
     {
       "priority": "P1",
@@ -254,7 +432,7 @@
       "priority": "P4",
       "id": "valid public application is accepted with a reference code",
       "ok": true,
-      "detail": "reference CA-2026-D5UYKG"
+      "detail": "reference CA-2026-QQYXBG"
     },
     {
       "priority": "P4",
@@ -278,7 +456,7 @@
       "priority": "P4",
       "id": "submission is stored against the correct school and visible to its admin",
       "ok": true,
-      "detail": "enquiry CA-2026-D5UYKG status=new"
+      "detail": "enquiry CA-2026-QQYXBG status=new"
     },
     {
       "priority": "P4",
@@ -296,7 +474,7 @@
       "priority": "P5",
       "id": "custom domain request is registered with a verification token",
       "ok": true,
-      "detail": "token creexam-verify-9af793c7e56e, id cmx7g5vzv00a3mly69bijivze"
+      "detail": "token creexam-verify-ec6e5709f11f, id cmx7npuuj0097mjwe83wpvnea"
     },
     {
       "priority": "P5",
@@ -338,15 +516,27 @@
       "priority": "P5",
       "id": "super-admin oversight sees domains, publication status and counts only",
       "ok": true,
-      "detail": "crestfield: status=published, domains=3, enquiries=2, no student rows exposed"
+      "detail": "crestfield: status=published, domains=3, enquiries=3, no student rows exposed"
     },
     {
       "priority": "P5",
       "id": "school admin cannot call the super-admin oversight API",
       "ok": true,
       "detail": "HTTP 403"
+    },
+    {
+      "priority": "P2",
+      "id": "uploads persist after logout and re-login (tenant-scoped storage)",
+      "ok": true,
+      "detail": "media + hero reference survive a fresh session"
+    },
+    {
+      "priority": "P2",
+      "id": "existing site content is preserved after media operations (no data loss)",
+      "ok": true,
+      "detail": "news 6, sections 8, gallery 10"
     }
   ],
-  "executedAt": "2026-12-03T11:03:59.340Z",
+  "executedAt": "2026-12-03T14:35:28.961Z",
   "baseUrl": "http://localhost:3000"
 }

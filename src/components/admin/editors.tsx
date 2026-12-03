@@ -6,8 +6,12 @@ import {
   TextField, AreaField, ColorField, StringListField, ObjectListField, SwitchField,
 } from "@/components/admin/shared";
 import { LogoMark, tileStyle } from "@/components/site/procedural";
+import { MediaSlotField } from "@/components/admin/MediaPicker";
 import type { AdminProfile, AdminSchool } from "@/components/admin/shared";
+import type { MediaCategory } from "@/lib/media";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Plus, Trash2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +60,8 @@ export function SchoolIdentityEditor({ value, onChange }: { value: IdentityDraft
 export type BrandingDraft = Pick<
   AdminProfile, "siteTitle" | "tagline" | "heroHeading" | "heroDescription" |
   "heroPrimaryCta" | "heroSecondaryCta" | "headingFont" | "primaryColor" |
-  "secondaryColor" | "accentColor" | "logoMark" | "heroImage"
+  "secondaryColor" | "accentColor" | "logoMark" | "heroImage" |
+  "logoMediaId" | "heroMediaId" | "heroMobileMediaId" | "ogMediaId"
 > & { headingFont: string };
 
 export function BrandingEditor({ value, onChange }: { value: BrandingDraft; onChange: (v: BrandingDraft) => void }) {
@@ -112,7 +117,7 @@ export function BrandingEditor({ value, onChange }: { value: BrandingDraft; onCh
           </div>
         </div>
         <div className="grid gap-1.5">
-          <Label className="text-xs">Hero background style</Label>
+          <Label className="text-xs">Hero background style (used when no image is set)</Label>
           <div className="flex gap-2">
             {(["gradient-1", "gradient-2", "gradient-3"] as const).map((g) => (
               <button
@@ -126,10 +131,27 @@ export function BrandingEditor({ value, onChange }: { value: BrandingDraft; onCh
               />
             ))}
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            In production, schools upload their logo, favicon and hero image to school-scoped storage.
-          </p>
         </div>
+      </div>
+
+      {/* Uploaded images from the school's own media library */}
+      <div className="border rounded-lg p-4 grid gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-xs font-medium">School images (from the Media Library)</Label>
+          <Badge variant="outline" className="text-[10px]">tenant-scoped uploads</Badge>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <MediaSlotField label="Logo & favicon" hint="Shown in the website header; falls back to the approved logo mark." mediaId={value.logoMediaId} onChange={(id) => set({ logoMediaId: id })} defaultCategory={"logo-favicon" as MediaCategory} aspect="aspect-square" />
+          <MediaSlotField label="Hero image — desktop" hint="Homepage banner on large screens (1200×600 or larger)." mediaId={value.heroMediaId} onChange={(id) => set({ heroMediaId: id })} defaultCategory={"hero-desktop" as MediaCategory} />
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <MediaSlotField label="Hero image — mobile" hint="Homepage banner on phones (800×600 or larger)." mediaId={value.heroMobileMediaId} onChange={(id) => set({ heroMobileMediaId: id })} defaultCategory={"hero-mobile" as MediaCategory} />
+          <MediaSlotField label="Social sharing / Open Graph" hint="Shown when the site is shared on WhatsApp, Facebook or X (1200×630)." mediaId={value.ogMediaId} onChange={(id) => set({ ogMediaId: id })} defaultCategory={"social-og" as MediaCategory} />
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Choose images you uploaded in Website Management → Media Library. Draft images are visible only in
+          preview until published.
+        </p>
       </div>
     </div>
   );
@@ -138,8 +160,9 @@ export function BrandingEditor({ value, onChange }: { value: BrandingDraft; onCh
 // ------------------------------------------------------------ About content ----
 export type AboutDraft = {
   history: string; mission: string; vision: string;
+  coverMediaId?: string | null;
   coreValues: { title: string; description: string }[];
-  leadership: { name: string; role: string; bio: string }[];
+  leadership: { name: string; role: string; bio: string; portraitMediaId?: string | null }[];
   principalMessage: { title: string; body: string };
   facilities: { name: string; description: string }[];
 };
@@ -149,6 +172,7 @@ export function AboutContentEditor({ value, onChange }: { value: AboutDraft; onC
   return (
     <div className="grid gap-5">
       <AreaField label="School history" rows={4} value={value.history ?? ""} onChange={(v) => set({ history: v })} />
+      <MediaSlotField label="About page banner (campus image)" hint="Shown as the wide banner on the About page." mediaId={value.coverMediaId ?? null} onChange={(id) => set({ coverMediaId: id })} defaultCategory={"about-campus" as MediaCategory} />
       <div className="grid sm:grid-cols-2 gap-4">
         <AreaField label="Mission *" rows={3} value={value.mission ?? ""} onChange={(v) => set({ mission: v })} />
         <AreaField label="Vision" rows={3} value={value.vision ?? ""} onChange={(v) => set({ vision: v })} />
@@ -156,9 +180,37 @@ export function AboutContentEditor({ value, onChange }: { value: AboutDraft; onC
       <ObjectListField label="Core values" items={(value.coreValues ?? []) as unknown as Record<string, string>[]} titleKey="title"
         fields={[{ key: "title", label: "Value" }, { key: "description", label: "What it means", area: true }]}
         onChange={(v) => set({ coreValues: v as unknown as AboutDraft["coreValues"] })} addLabel="Add value" />
-      <ObjectListField label="Leadership profiles" items={(value.leadership ?? []) as unknown as Record<string, string>[]} titleKey="name"
-        fields={[{ key: "name", label: "Name" }, { key: "role", label: "Role" }, { key: "bio", label: "Profile", area: true }]}
-        onChange={(v) => set({ leadership: v as unknown as AboutDraft["leadership"] })} addLabel="Add leader" />
+
+      {/* Leadership profiles with portraits from the Media Library */}
+      <div className="grid gap-2">
+        <Label className="text-xs">Leadership profiles</Label>
+        <div className="grid gap-3">
+          {(value.leadership ?? []).map((l, i) => (
+            <Card key={i}><CardContent className="p-3 grid gap-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted-foreground">{l.name || `Leader ${i + 1}`}</p>
+                <Button variant="ghost" size="icon" className="w-8 h-8" aria-label="Remove leader"
+                  onClick={() => set({ leadership: value.leadership.filter((_, j) => j !== i) })}>
+                  <Trash2 className="w-4 h-4 text-destructive" aria-hidden />
+                </Button>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <TextField label="Name" value={l.name ?? ""} onChange={(v) => set({ leadership: value.leadership.map((x, j) => (j === i ? { ...x, name: v } : x)) })} placeholder="Full name" />
+                <TextField label="Role" value={l.role ?? ""} onChange={(v) => set({ leadership: value.leadership.map((x, j) => (j === i ? { ...x, role: v } : x)) })} placeholder="e.g. Principal" />
+              </div>
+              <AreaField label="Profile" rows={3} value={l.bio ?? ""} onChange={(v) => set({ leadership: value.leadership.map((x, j) => (j === i ? { ...x, bio: v } : x)) })} />
+              <MediaSlotField label="Portrait" hint="Head-and-shoulders photograph from the media library." aspect="aspect-square"
+                mediaId={l.portraitMediaId ?? null}
+                onChange={(id) => set({ leadership: value.leadership.map((x, j) => (j === i ? { ...x, portraitMediaId: id } : x)) })}
+                defaultCategory={"leadership" as MediaCategory} />
+            </CardContent></Card>
+          ))}
+        </div>
+        <Button variant="outline" size="sm" className="justify-self-start" onClick={() => set({ leadership: [...(value.leadership ?? []), { name: "", role: "", bio: "" }] })}>
+          <Plus className="w-4 h-4 mr-1.5" aria-hidden /> Add leader
+        </Button>
+      </div>
+
       <div className="grid gap-1.5">
         <TextField label="Principal's message — title" value={value.principalMessage?.title ?? ""} onChange={(v) => set({ principalMessage: { ...(value.principalMessage ?? { title: "", body: "" }), title: v } })} />
         <AreaField label="Principal's message — body" rows={4} value={value.principalMessage?.body ?? ""} onChange={(v) => set({ principalMessage: { ...(value.principalMessage ?? { title: "", body: "" }), body: v } })} />
@@ -173,6 +225,7 @@ export function AboutContentEditor({ value, onChange }: { value: AboutDraft; onC
 // --------------------------------------------------------- Academics content ----
 export type AcademicsDraft = {
   intro: string; approach: string;
+  coverMediaId?: string | null;
   levels: { name: string; description: string; subjects: string[] }[];
   departments: { name: string; description: string }[];
 };
@@ -183,6 +236,7 @@ export function AcademicsContentEditor({ value, onChange }: { value: AcademicsDr
     <div className="grid gap-5">
       <AreaField label="Introduction to academics" rows={2} value={value.intro ?? ""} onChange={(v) => set({ intro: v })} />
       <AreaField label="Teaching approach" rows={3} value={value.approach ?? ""} onChange={(v) => set({ approach: v })} />
+      <MediaSlotField label="Academics page banner (classrooms &amp; labs)" hint="Shown as the wide banner on the Academics page." mediaId={value.coverMediaId ?? null} onChange={(id) => set({ coverMediaId: id })} defaultCategory={"academics" as MediaCategory} />
       <div className="grid gap-3">
         <Label className="text-xs">Levels &amp; programmes</Label>
         {(value.levels ?? []).map((lvl, i) => (
@@ -213,6 +267,7 @@ export function AcademicsContentEditor({ value, onChange }: { value: AcademicsDr
 // --------------------------------------------------------- Admissions content ----
 export type AdmissionsDraft = {
   session: string; classesAvailable: string[]; requirements: string[];
+  coverMediaId?: string | null;
   procedure: { step: string; detail: string }[];
   requiredDocuments: string[]; entranceExamInfo: string; deadlines: string;
   feesNote: string; scholarships: string;
@@ -224,6 +279,7 @@ export function AdmissionsContentEditor({ value, onChange }: { value: Admissions
   const set = (patch: Partial<AdmissionsDraft>) => onChange({ ...value, ...patch });
   return (
     <div className="grid gap-5">
+      <MediaSlotField label="Admissions banner image" hint="Wide banner shown on the Admissions page (1200×400 or larger)." mediaId={value.coverMediaId ?? null} onChange={(id) => set({ coverMediaId: id })} defaultCategory={"admissions-banner" as MediaCategory} />
       <div className="grid sm:grid-cols-2 gap-4">
         <TextField label="Current admission session *" value={value.session ?? ""} onChange={(v) => set({ session: v })} placeholder="e.g. 2026/2027 Academic Session" />
         <StringListField label="Classes admitting *" items={value.classesAvailable ?? []} onChange={(v) => set({ classesAvailable: v })} itemPlaceholder="Add class e.g. Primary 1" />
@@ -256,7 +312,8 @@ export function AdmissionsContentEditor({ value, onChange }: { value: Admissions
 
 // --------------------------------------------------------- Student life content ----
 export type StudentLifeDraft = {
-  intro: string; clubs: { name: string; description: string }[];
+  intro: string; coverMediaId?: string | null;
+  clubs: { name: string; description: string }[];
   activities: { name: string; description: string }[]; sports: string;
 };
 
@@ -265,6 +322,7 @@ export function StudentLifeContentEditor({ value, onChange }: { value: StudentLi
   return (
     <div className="grid gap-5">
       <AreaField label="Introduction" rows={2} value={value.intro ?? ""} onChange={(v) => set({ intro: v })} />
+      <MediaSlotField label="Student life page banner (clubs &amp; activities)" hint="Shown as the wide banner on the Student Life page." mediaId={value.coverMediaId ?? null} onChange={(id) => set({ coverMediaId: id })} defaultCategory={"student-life" as MediaCategory} />
       <ObjectListField label="Clubs &amp; societies" items={(value.clubs ?? []) as unknown as Record<string, string>[]} titleKey="name"
         fields={[{ key: "name", label: "Club" }, { key: "description", label: "Description", area: true }]}
         onChange={(v) => set({ clubs: v as unknown as StudentLifeDraft["clubs"] })} addLabel="Add club" />

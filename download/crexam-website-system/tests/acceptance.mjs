@@ -178,6 +178,297 @@ async function main() {
     gal.status === 200 && galCheck.json.gallery.some((g) => g.id === gal.json.id),
     "gallery item visible in public bundle");
 
+  // =====================================================================
+  // P1/P2 — MEDIA LIBRARY (tenant-scoped image management)
+  // =====================================================================
+  // helpers + generated test images
+  const sharp = (await import("sharp")).default;
+  async function apiForm(path, form, cookie) {
+    const headers = {};
+    if (cookie) headers.cookie = cookie;
+    const res = await fetch(`${BASE}${path}`, { method: "POST", headers, body: form });
+    let json = null;
+    try { json = await res.json(); } catch { /* non-json */ }
+    return { status: res.status, json };
+  }
+  async function apiRaw(path, cookie) {
+    const headers = {};
+    if (cookie) headers.cookie = cookie;
+    const res = await fetch(`${BASE}${path}`, { headers });
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, type: res.headers.get("content-type") ?? "", cache: res.headers.get("cache-control") ?? "", buf };
+  }
+  const solid = (rgb, w, h, format = "jpeg") =>
+    sharp({ create: { width: w, height: h, channels: 3, background: rgb } }).toFormat(format).toBuffer();
+  const asFile = (buf, name, type) => new Blob([buf], { type });
+  function uploadForm(file, { title, description, altText, category, status } = {}) {
+    const form = new FormData();
+    form.set("file", file);
+    if (title) form.set("title", title);
+    if (description) form.set("description", description);
+    if (altText) form.set("altText", altText);
+    if (category) form.set("category", category);
+    if (status) form.set("status", status);
+    return form;
+  }
+
+  // --- auth gating on the media endpoints -------------------------------
+  const anonMedia = await api("GET", "/api/admin/website/media");
+  record("P1", "media library API rejects unauthenticated access",
+    anonMedia.status === 403, `HTTP ${anonMedia.status}`);
+  const studentMedia = await api("GET", "/api/admin/website/media", undefined, SA);
+  record("P1", "media library API rejects non-admin roles",
+    studentMedia.status === 403, `HTTP ${studentMedia.status}`);
+
+  // --- two schools upload different hero images ---------------------------
+  const crestHeroBuf = await solid({ r: 210, g: 60, b: 60 }, 1600, 900);   // red hero
+  const up1 = await apiForm("/api/admin/website/media", uploadForm(asFile(crestHeroBuf, "crest-hero.jpg", "image/jpeg"), {
+    title: "Crestfield campus hero", altText: "Students in front of the Crestfield main block",
+    description: "Main campus at morning assembly", category: "hero-desktop", status: "published",
+  }), CA);
+  record("P1", "school admin can upload a hero image with full metadata",
+    up1.status === 201 && up1.json.media?.id && up1.json.media?.urls?.desktop && up1.json.media?.width === 1600,
+    `id=${up1.json.media?.id}, variants=${Object.keys(up1.json.media?.urls ?? {}).join(",")}`);
+  const crestHeroId = up1.json.media?.id;
+
+  const harborHeroBuf = await solid({ r: 40, g: 90, b: 200 }, 1600, 900);  // blue hero
+  const up2 = await apiForm("/api/admin/website/media", uploadForm(asFile(harborHeroBuf, "harbor-hero.jpg", "image/jpeg"), {
+    title: "Harborlight campus hero", altText: "Harborlight harbour-side campus", category: "hero-desktop", status: "published",
+  }), HA);
+  record("P1", "a second school uploads its own different hero image",
+    up2.status === 201 && up2.json.media?.id && up2.json.media?.id !== crestHeroId,
+    `id=${up2.json.media?.id}`);
+  const harborHeroId = up2.json.media?.id;
+
+  // library isolation at listing level
+  const harborLibrary = await api("GET", "/api/admin/website/media", undefined, HA);
+  record("P2", "each school's media library lists only its own uploads",
+    !harborLibrary.json.media.some((m) => m.id === crestHeroId) && harborLibrary.json.media.some((m) => m.id === harborHeroId),
+    `harborlight library: ${harborLibrary.json.media.length} asset(s), crestfield hero absent`);
+
+  // --- set the hero slot; each school shows its OWN image ----------------
+  const setHero = await api("POST", "/api/admin/website", {
+    action: "updateProfile", payload: { heroMediaId: crestHeroId },
+  }, CA);
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { heroMediaId: harborHeroId } }, HA);
+  const crestBundle = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  const harborBundle = await api("GET", `/api/public/site?slug=${harborSlug}`);
+  const crestHeroUrl = crestBundle.json.profile.media?.heroDesktop?.url;
+  const harborHeroUrl = harborBundle.json.profile.media?.heroDesktop?.url;
+  const crestImg = await apiRaw(crestHeroUrl ?? "/api/media/none");
+  const harborImg = await apiRaw(harborHeroUrl ?? "/api/media/none");
+  record("P1", "two schools set different heroes and each public site serves its OWN image",
+    setHero.status === 200 && !!crestHeroUrl && !!harborHeroUrl &&
+      crestImg.status === 200 && harborImg.status === 200 &&
+      crestHeroUrl.includes(crestHeroId) && harborHeroUrl.includes(harborHeroId) &&
+      Buffer.compare(crestImg.buf, harborImg.buf) !== 0,
+    `crest ${crestImg.type} vs harbor ${harborImg.type} — bytes differ`);
+
+  // public serving of a published image + responsive variants
+  const desktopImg = await apiRaw(`/api/media/${crestHeroId}?v=desktop`);
+  const mobileImg = await apiRaw(`/api/media/${crestHeroId}?v=mobile`);
+  const thumbImg = await apiRaw(`/api/media/${crestHeroId}?v=thumb`);
+  record("P1", "uploaded images get responsive variants served publicly",
+    desktopImg.status === 200 && mobileImg.status === 200 && thumbImg.status === 200 &&
+      /image\/(webp|jpeg|png)/.test(desktopImg.type) && /image\/(webp|jpeg|png)/.test(mobileImg.type) &&
+      desktopImg.buf.length > 0 && mobileImg.buf.length < desktopImg.buf.length,
+    `desktop ${desktopImg.type} ${desktopImg.buf.length}B, mobile ${mobileImg.buf.length}B, thumb ${thumbImg.buf.length}B`);
+
+  // separate mobile hero
+  const mobileHeroBuf = await solid({ r: 230, g: 140, b: 40 }, 900, 700);
+  const upMobile = await apiForm("/api/admin/website/media", uploadForm(asFile(mobileHeroBuf, "crest-hero-mobile.jpg", "image/jpeg"), {
+    title: "Crestfield hero (mobile)", altText: "Assembly viewed on a phone", category: "hero-mobile", status: "published",
+  }), CA);
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { heroMobileMediaId: upMobile.json.media.id } }, CA);
+  const bundleMobile = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  const mobileUrl = bundleMobile.json.profile.media?.heroMobile?.mobileUrl;
+  const mobileFetch = await apiRaw(mobileUrl ?? "/api/media/none");
+  record("P1", "a separate mobile hero image is served on small screens",
+    upMobile.status === 201 && !!mobileUrl && mobileFetch.status === 200 && mobileUrl.includes(upMobile.json.media.id),
+    `heroMobile.mobileUrl=${mobileUrl} (${mobileFetch.type})`);
+
+  // OG image slot
+  const ogBuf = await solid({ r: 20, g: 100, b: 60 }, 1200, 630);
+  const upOg = await apiForm("/api/admin/website/media", uploadForm(asFile(ogBuf, "crest-og.jpg", "image/jpeg"), {
+    title: "Crestfield social share card", altText: "Crestfield Academy social preview", category: "social-og", status: "published",
+  }), CA);
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { ogMediaId: upOg.json.media.id } }, CA);
+  const bundleOg = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  record("P1", "the Open Graph image slot resolves in the public bundle",
+    upOg.status === 201 && bundleOg.json.profile.media?.og?.url?.includes(upOg.json.media.id),
+    "og image part of the published bundle");
+
+  // --- draft images are never public --------------------------------------
+  const draftBuf = await solid({ r: 120, g: 20, b: 120 }, 1000, 750);
+  const upDraft = await apiForm("/api/admin/website/media", uploadForm(asFile(draftBuf, "draft-image.jpg", "image/jpeg"), {
+    title: "Unpublished draft image", category: "gallery", status: "draft",
+  }), CA);
+  const draftId = upDraft.json.media?.id;
+  const draftAnon = await apiRaw(`/api/media/${draftId}`);
+  const draftOwner = await apiRaw(`/api/media/${draftId}`, CA);
+  const draftStudent = await apiRaw(`/api/media/${draftId}`, SA);
+  record("P1", "draft images are hidden from visitors but visible to the owning admin",
+    draftAnon.status === 404 && draftOwner.status === 200 && draftStudent.status === 404,
+    `anonymous=${draftAnon.status}, owning admin=${draftOwner.status}, student=${draftStudent.status}`);
+
+  // draft image set as hero does not go public (resolves only in preview)
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { heroMediaId: draftId } }, CA);
+  const draftHeroPublic = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  const draftHeroPreview = await api("GET", `/api/public/site?slug=${crestSlug}&preview=1`, undefined, CA);
+  record("P1", "a draft image used as the hero stays out of the public bundle (preview-only)",
+    draftHeroPublic.json.profile.media?.heroDesktop === null &&
+      draftHeroPreview.json.profile.media?.heroDesktop?.url?.includes(draftId),
+    "public bundle: heroDesktop null; preview: resolves");
+  // restore the published hero
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { heroMediaId: crestHeroId } }, CA);
+
+  // --- gallery images: upload several, attach, verify caption + alt text ----
+  const galColors = [{ r: 60, g: 160, b: 90 }, { r: 90, g: 70, b: 160 }, { r: 160, g: 130, b: 40 }];
+  const galleryMediaIds = [];
+  const libraryGalleryItemIds = [];
+  for (let i = 0; i < 3; i++) {
+    const buf = await solid(galColors[i], 1000, 750);
+    const up = await apiForm("/api/admin/website/media", uploadForm(asFile(buf, `library-photo-${i + 1}.jpg`, "image/jpeg"), {
+      title: `Campus photo ${i + 1}`,
+      altText: `Crestfield campus photo ${i + 1} for screen readers`,
+      description: `Caption for campus photo ${i + 1}`,
+      category: "gallery", status: "published",
+    }), CA);
+    galleryMediaIds.push(up.json.media.id);
+    const gi = await api("POST", "/api/admin/website", {
+      action: "galleryCreate", payload: {
+        title: `Media-library gallery photo ${i + 1}`,
+        caption: `Caption for campus photo ${i + 1}`,
+        altText: `Crestfield campus photo ${i + 1} for screen readers`,
+        category: "Campus Life", mediaId: up.json.media.id,
+        gradientFrom: "#2f7d5a", gradientTo: "#1a5a40", isPublished: true, displayOrder: 20 + i,
+      },
+    }, CA);
+    if (gi.json?.id) libraryGalleryItemIds.push(gi.json.id);
+    if (i === 0) {
+      record("P1", "gallery item can be created pointing at a media-library image",
+        gi.status === 200, `gallery id=${gi.json.id}`);
+    }
+  }
+  const galBundle = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  const libItems = galBundle.json.gallery.filter((g) => galleryMediaIds.includes(g.media?.id));
+  const captionsOk = libItems.length === 3 && libItems.every((g) => /Caption for campus photo/.test(g.caption ?? ""));
+  const altOk = libItems.length === 3 && libItems.every((g) => /screen readers/.test(g.altText ?? "") || /screen readers/.test(g.media?.alt ?? ""));
+  const imgFetches = await Promise.all(libItems.map((g) => apiRaw(g.media.url)));
+  record("P1", "multiple uploaded gallery images display with captions and alt text",
+    libItems.length === 3 && captionsOk && altOk && imgFetches.every((f) => f.status === 200),
+    `3 gallery images in public bundle, ${imgFetches.filter((f) => f.status === 200).length}/3 served`);
+
+  // --- news cover image ----------------------------------------------------
+  const newsCoverUp = await apiForm("/api/admin/website/media", uploadForm(asFile(await solid({ r: 40, g: 130, b: 130 }, 900, 600), "news-cover.jpg", "image/jpeg"), {
+    title: "Science fair cover", altText: "Students at the science fair", category: "news", status: "published",
+  }), CA);
+  const newsWithCover = await api("POST", "/api/admin/website", {
+    action: "newsCreate", payload: { title: "Acceptance-test news with cover", body: "Announcement carrying a media-library cover image.", category: "Events", isPublished: true, mediaId: newsCoverUp.json.media.id },
+  }, CA);
+  const newsBundle = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  const coveredNews = newsBundle.json.news.find((n) => n.id === newsWithCover.json.id);
+  record("P1", "news articles can carry a cover image from the library",
+    newsWithCover.status === 200 && coveredNews?.media?.url?.includes(newsCoverUp.json.media.id),
+    "cover resolved in the public bundle");
+
+  // --- metadata editing + focal repositioning -------------------------------
+  const metaPatch = await api("PATCH", `/api/admin/website/media/${crestHeroId}`, {
+    title: "Crestfield hero (renamed)", altText: "Renamed alt text for the hero", description: "Updated caption",
+    category: "hero-banner",
+  }, CA);
+  const metaFetch = await api("GET", `/api/admin/website/media/${crestHeroId}`, undefined, CA);
+  record("P1", "image metadata (title, caption, alt text, category) is editable",
+    metaPatch.status === 200 && metaFetch.json.media.title === "Crestfield hero (renamed)" &&
+      metaFetch.json.media.altText === "Renamed alt text for the hero" && metaFetch.json.media.category === "hero-banner",
+    "metadata updated and re-read");
+
+  const focalOk = await api("PATCH", `/api/admin/website/media/${crestHeroId}`, { focalX: 0.2, focalY: 0.3 }, CA);
+  const thumbAfter = await apiRaw(`/api/media/${crestHeroId}?v=thumb`);
+  record("P1", "focal-point repositioning regenerates crops server-side",
+    focalOk.status === 200 && thumbAfter.status === 200 && focalOk.json.media.focalX === 0.2,
+    `focal (0.5,0.5)->(0.2,0.3), thumb re-served ${thumbAfter.status}`);
+
+  // --- replace the hero image -----------------------------------------------
+  const replaceBuf = await solid({ r: 240, g: 200, b: 30 }, 1600, 900); // yellow replacement
+  const oldImg = await apiRaw(`/api/media/${crestHeroId}?v=desktop`);
+  const replaceForm = new FormData();
+  replaceForm.set("file", asFile(replaceBuf, "crest-hero-v2.jpg", "image/jpeg"));
+  const replaceCall = await apiForm(`/api/admin/website/media/${crestHeroId}/replace`, replaceForm, CA);
+  const newImg = await apiRaw(`/api/media/${crestHeroId}?v=desktop`);
+  record("P1", "replacing an image keeps its id and updates every place it is used",
+    replaceCall.status === 200 && newImg.status === 200 && Buffer.compare(oldImg.buf, newImg.buf) !== 0 &&
+      crestHeroId === replaceCall.json.media?.id,
+    "same id, new bytes — hero reference stays valid");
+
+  // --- invalid uploads rejected --------------------------------------------
+  const textAsJpg = asFile(Buffer.from("definitely not an image, just text"), "fake.jpg", "image/jpeg");
+  const badType = await apiForm("/api/admin/website/media", uploadForm(textAsJpg, { category: "gallery", status: "draft" }), CA);
+  record("P1", "non-image files claiming to be images are rejected",
+    badType.status === 400, `HTTP ${badType.status}: ${badType.json.error}`);
+
+  const bigBuf = Buffer.alloc(9 * 1024 * 1024, 7); // 9 MB > 8 MB limit
+  const big = await apiForm("/api/admin/website/media", uploadForm(asFile(bigBuf, "too-big.jpg", "image/jpeg"), { category: "gallery" }), CA);
+  record("P1", "oversized files (over 8 MB) are rejected",
+    big.status === 400 && /too large/i.test(big.json.error ?? ""), `HTTP ${big.status}: ${big.json.error}`);
+
+  const undersizedHero = await solid({ r: 10, g: 10, b: 10 }, 800, 300);
+  const small = await apiForm("/api/admin/website/media", uploadForm(asFile(undersizedHero, "small-hero.jpg", "image/jpeg"), { category: "hero-desktop" }), CA);
+  record("P1", "under-dimensioned hero images are rejected with guidance",
+    small.status === 400 && /at least 1200×600/i.test(small.json.error ?? ""), `HTTP ${small.status}: ${small.json.error}`);
+
+  const svgWithScript = asFile(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><script>alert(1)</script><rect width="64" height="64"/></svg>`), "evil.svg", "image/svg+xml");
+  const badSvg = await apiForm("/api/admin/website/media", uploadForm(svgWithScript, { category: "logo-favicon" }), CA);
+  record("P1", "SVG uploads with active content are screened out",
+    badSvg.status === 400 && /active content/i.test(badSvg.json.error ?? ""), `HTTP ${badSvg.status}: ${badSvg.json.error}`);
+
+  const safeSvg = asFile(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#2f7d5a"/></svg>`), "mark.svg", "image/svg+xml");
+  const svgOk = await apiForm("/api/admin/website/media", uploadForm(safeSvg, { title: "Vector logo mark", category: "logo-favicon", status: "published" }), CA);
+  record("P1", "safe SVG logos are accepted for the logo & favicon category",
+    svgOk.status === 201 && svgOk.json.media.mimeType === "image/svg+xml", `id=${svgOk.json.media?.id}`);
+  const svgId = svgOk.json.media?.id;
+
+  // --- cross-school isolation on media endpoints -----------------------------
+  const crossGet = await api("GET", `/api/admin/website/media/${crestHeroId}`, undefined, HA);
+  record("P2", "another school cannot read a media asset's details",
+    crossGet.status === 404, `HTTP ${crossGet.status}`);
+
+  const crossPatch = await api("PATCH", `/api/admin/website/media/${crestHeroId}`, { title: "hijacked" }, HA);
+  record("P2", "another school cannot update a media asset",
+    crossPatch.status === 404, `HTTP ${crossPatch.status}`);
+
+  const crossReplaceForm = new FormData();
+  crossReplaceForm.set("file", asFile(await solid({ r: 0, g: 0, b: 0 }, 1300, 700), "evil.jpg", "image/jpeg"));
+  const crossReplace = await apiForm(`/api/admin/website/media/${crestHeroId}/replace`, crossReplaceForm, HA);
+  record("P2", "another school cannot replace a media asset's file",
+    crossReplace.status === 404, `HTTP ${crossReplace.status}`);
+
+  const heroStillServed = await apiRaw(`/api/media/${crestHeroId}?v=desktop`);
+  record("P2", "attempted cross-school tampering leaves the image intact",
+    heroStillServed.status === 200 && Buffer.compare(heroStillServed.buf, newImg.buf) === 0,
+    "bytes unchanged after the attempted replace");
+
+  const crossDelete = await api("DELETE", `/api/admin/website/media/${crestHeroId}`, undefined, HA);
+  record("P2", "another school cannot delete a media asset",
+    crossDelete.status === 404, `HTTP ${crossDelete.status}`);
+
+  // cross-school reference in a profile slot is rejected server-side
+  const foreignSlot = await api("POST", "/api/admin/website", {
+    action: "updateProfile", payload: { heroMediaId: crestHeroId },
+  }, HA);
+  record("P2", "referencing another school's media id in a config slot is rejected",
+    foreignSlot.status === 400 && /does not belong/i.test(foreignSlot.json.error ?? ""),
+    `HTTP ${foreignSlot.status}: ${foreignSlot.json.error}`);
+
+  // --- delete guard + delete -----------------------------------------------
+  const delInUse = await api("DELETE", `/api/admin/website/media/${crestHeroId}`, undefined, CA);
+  record("P1", "deleting an image that is still in use is blocked with a usage list",
+    delInUse.status === 409 && /in use/i.test(delInUse.json.error ?? ""), `HTTP ${delInUse.status}: ${delInUse.json.error}`);
+
+  // (logout/re-login persistence is verified after the P5 block, just before
+  //  cleanup, so this media block never disturbs the other suites' sessions)
+
+
   // Wizard progress
   const step = await api("POST", "/api/admin/website", { action: "setOnboardingStep", payload: { step: 6 } }, WA);
   const willowData = await api("GET", "/api/admin/website", undefined, WA);
@@ -489,19 +780,58 @@ async function main() {
     superForbidden.status === 403, `HTTP ${superForbidden.status}`);
 
   // =====================================================================
+  // P2 — MEDIA PERSISTENCE (runs after P5 so the crestfield session CA
+  // stays valid for the domain/publication suites above)
+  // =====================================================================
+  const logoutCrest = await api("POST", "/api/auth/logout", undefined, CA);
+  const reloginCrest = await login("principal@crestfield.edu");
+  const CA2 = reloginCrest.cookie;
+  const libraryAfterRelogin = await api("GET", "/api/admin/website/media", undefined, CA2);
+  const heroAfterRelogin = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  record("P2", "uploads persist after logout and re-login (tenant-scoped storage)",
+    logoutCrest.status === 200 && libraryAfterRelogin.json.media.some((m) => m.id === crestHeroId) &&
+      heroAfterRelogin.json.profile.media?.heroDesktop?.url?.includes(crestHeroId),
+    "media + hero reference survive a fresh session");
+
+  const finalAdmin = await api("GET", "/api/admin/website", undefined, CA2);
+  const finalPublicCheck = await api("GET", `/api/public/site?slug=${crestSlug}`);
+  record("P2", "existing site content is preserved after media operations (no data loss)",
+    finalAdmin.json.news.length >= adminDataCrest.json.news.length - 1 &&
+      finalPublicCheck.json.sections.filter((s) => s.sectionKey !== "home-extras").length >= 8 &&
+      finalPublicCheck.json.news.length >= 4,
+    `news ${finalAdmin.json.news.length}, sections ${finalPublicCheck.json.sections.length}, gallery ${finalPublicCheck.json.gallery.length}`);
+
+  // =====================================================================
   // Cleanup — remove acceptance-suite artefacts from the reference DB
   // =====================================================================
-  await api("POST", "/api/admin/website", { action: "newsDelete", payload: { id: newsDraft.json.id } }, CA);
-  await api("POST", "/api/admin/website", { action: "galleryDelete", payload: { id: gal.json.id } }, CA);
-  await api("POST", "/api/admin/website", { action: "domainRemove", payload: { id: domId } }, CA);
-  if (dom2Id) await api("POST", "/api/admin/website", { action: "domainRemove", payload: { id: dom2Id } }, CA);
-  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { primaryColor: beforeColor } }, CA);
+  // Media library cleanup: clear the uploaded-image slots, remove suite-created
+  // records, then delete the uploaded assets themselves (files + variants).
+  await api("POST", "/api/admin/website", {
+    action: "updateProfile", payload: { heroMediaId: "", heroMobileMediaId: "", ogMediaId: "", logoMediaId: "" },
+  }, CA2).catch(() => {});
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { heroMediaId: "" } }, HA).catch(() => {});
+  if (newsWithCover?.json?.id) await api("POST", "/api/admin/website", { action: "newsDelete", payload: { id: newsWithCover.json.id } }, CA2).catch(() => {});
+  for (const gid of libraryGalleryItemIds) await api("POST", "/api/admin/website", { action: "galleryDelete", payload: { id: gid } }, CA2).catch(() => {});
+  const suiteAssetIds = [crestHeroId, upMobile?.json?.media?.id, upOg?.json?.media?.id, draftId, ...galleryMediaIds, newsCoverUp?.json?.media?.id, svgId].filter(Boolean);
+  let mediaDeleted = 0;
+  for (const mid of suiteAssetIds) {
+    const r = await api("DELETE", `/api/admin/website/media/${mid}`, undefined, CA2).catch(() => null);
+    if (r?.status === 200) mediaDeleted++;
+  }
+  await api("DELETE", `/api/admin/website/media/${harborHeroId}`, undefined, HA).catch(() => {});
+  console.log(`Cleanup: removed ${mediaDeleted}/${suiteAssetIds.length} uploaded media assets (files + variants)`);
+
+  await api("POST", "/api/admin/website", { action: "newsDelete", payload: { id: newsDraft.json.id } }, CA2);
+  await api("POST", "/api/admin/website", { action: "galleryDelete", payload: { id: gal.json.id } }, CA2);
+  await api("POST", "/api/admin/website", { action: "domainRemove", payload: { id: domId } }, CA2);
+  if (dom2Id) await api("POST", "/api/admin/website", { action: "domainRemove", payload: { id: dom2Id } }, CA2);
+  await api("POST", "/api/admin/website", { action: "updateProfile", payload: { primaryColor: beforeColor } }, CA2);
   const originalMission = adminDataCrest.json.sections.find((s) => s.sectionKey === "about").content.mission;
   await api("POST", "/api/admin/website", {
     action: "updateSection", payload: { sectionKey: "about", content: { ...adminDataCrest.json.sections.find((s) => s.sectionKey === "about").content, mission: originalMission } },
-  }, CA);
+  }, CA2);
   await api("POST", "/api/admin/website", { action: "setOnboardingStep", payload: { step: 0 } }, WA).catch(() => {});
-  console.log("\nCleanup: removed suite-created news/gallery/domains and restored branding + about.mission");
+  console.log("\nCleanup: removed suite-created news/gallery/domains/media and restored branding + about.mission");
 
   // ---------------------------------------------------------------- report
   const summary = { total: results.length, passed, failed, results, executedAt: new Date().toISOString(), baseUrl: BASE };

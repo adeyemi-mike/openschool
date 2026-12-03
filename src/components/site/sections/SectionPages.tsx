@@ -3,7 +3,7 @@
 // The shared section pages: every page is rendered from the tenant's own
 // typed content; empty fields produce empty states, never invented content.
 import type {
-  SiteBundle, AboutContent, AcademicsContent, AdmissionsContent,
+  SiteBundle, SiteMediaRef, AboutContent, AcademicsContent, AdmissionsContent,
   StudentLifeContent, ParentsContent,
 } from "@/lib/schemas";
 import { contentOf } from "@/components/site/sections/HomePage";
@@ -20,11 +20,31 @@ import {
   Award, Mail, Phone, MapPin, Clock, MessageCircle, Users, Building2,
 } from "lucide-react";
 
-export function PageHero({ bundle, title, subtitle }: { bundle: SiteBundle; title: string; subtitle?: string }) {
+/** A cover image with the school's colour gradient beneath it for readability. */
+function CoverPhoto({ media, className = "" }: { media: SiteMediaRef | null | undefined; className?: string }) {
+  if (!media) return null;
+  return (
+    <img
+      src={media.url}
+      alt={media.alt ?? ""}
+      className={className}
+      loading="lazy"
+      style={{ objectPosition: `${Math.round(media.focalX * 100)}% ${Math.round(media.focalY * 100)}%` }}
+    />
+  );
+}
+
+export function PageHero({ bundle, title, subtitle, coverMedia }: { bundle: SiteBundle; title: string; subtitle?: string; coverMedia?: SiteMediaRef | null }) {
   const p = bundle.profile;
   return (
-    <section className="relative text-white" style={heroStyle(p.primaryColor, p.secondaryColor, "gradient-3")}>
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 sm:py-16">
+    <section className="relative text-white overflow-hidden" style={heroStyle(p.primaryColor, p.secondaryColor, "gradient-3")}>
+      {coverMedia && (
+        <>
+          <CoverPhoto media={coverMedia} className="absolute inset-0 w-full h-full object-cover" />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${p.primaryColor}E6 0%, ${p.secondaryColor ?? p.primaryColor}B8 100%)` }} aria-hidden />
+        </>
+      )}
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 py-12 sm:py-16">
         <h1 className="text-2xl sm:text-4xl font-bold" style={{ fontFamily: "var(--sc-heading-font)" }}>{title}</h1>
         {subtitle && <p className="mt-3 text-white/85 max-w-2xl leading-relaxed">{subtitle}</p>}
       </div>
@@ -43,7 +63,7 @@ export function AboutPage({ bundle }: { bundle: SiteBundle }) {
   const c = contentOf<AboutContent>(bundle, "about");
   return (
     <div>
-      <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "about")?.navLabel ?? "About"} subtitle={bundle.tagline ?? undefined} />
+      <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "about")?.navLabel ?? "About"} subtitle={bundle.tagline ?? undefined} coverMedia={c?.coverMedia} />
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid lg:grid-cols-3 gap-10">
         <div className="lg:col-span-2 grid gap-10">
           {c?.principalMessage?.body ? (
@@ -92,10 +112,25 @@ export function AboutPage({ bundle }: { bundle: SiteBundle }) {
               <h2 className="font-semibold mb-3">Leadership</h2>
               <div className="grid gap-3">
                 {c.leadership.map((l) => (
-                  <Card key={l.name}><CardContent className="p-4">
-                    <h3 className="font-medium text-sm">{l.name}</h3>
-                    <p className="text-xs font-medium" style={{ color: "var(--sc-primary)" }}>{l.role}</p>
-                    {l.bio && <p className="text-xs text-muted-foreground mt-1.5">{l.bio}</p>}
+                  <Card key={l.name}><CardContent className="p-4 flex gap-3">
+                    {l.portraitMedia ? (
+                      <img
+                        src={l.portraitMedia.thumbUrl ?? l.portraitMedia.url}
+                        alt={l.portraitMedia.alt ?? `${l.name} portrait`}
+                        className="w-14 h-14 rounded-full object-cover border shrink-0"
+                        loading="lazy"
+                        style={{ objectPosition: `${Math.round(l.portraitMedia.focalX * 100)}% ${Math.round(l.portraitMedia.focalY * 100)}%` }}
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-full grid place-items-center shrink-0 text-white" style={{ background: `linear-gradient(135deg, ${bundle.profile.primaryColor}, ${bundle.profile.secondaryColor ?? bundle.profile.primaryColor})` }}>
+                        <span className="text-xs font-semibold">{l.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="font-medium text-sm">{l.name}</h3>
+                      <p className="text-xs font-medium" style={{ color: "var(--sc-primary)" }}>{l.role}</p>
+                      {l.bio && <p className="text-xs text-muted-foreground mt-1.5">{l.bio}</p>}
+                    </div>
                   </CardContent></Card>
                 ))}
               </div>
@@ -125,7 +160,7 @@ export function AcademicsPage({ bundle }: { bundle: SiteBundle }) {
   const c = contentOf<AcademicsContent>(bundle, "academics");
   return (
     <div>
-      <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "academics")?.navLabel ?? "Academics"} subtitle={c?.intro || undefined} />
+      <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "academics")?.navLabel ?? "Academics"} subtitle={c?.intro || undefined} coverMedia={c?.coverMedia} />
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10">
         {c?.approach && (
           <section className="border-l-4 pl-5" style={{ borderColor: "var(--sc-primary)" }}>
@@ -179,7 +214,7 @@ export function AdmissionsPage({ bundle }: { bundle: SiteBundle }) {
   return (
     <div>
       <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "admissions")?.navLabel ?? "Admissions"}
-        subtitle={c?.session ? `Admissions for the ${c.session} are open.` : undefined} />
+        subtitle={c?.session ? `Admissions for the ${c.session} are open.` : undefined} coverMedia={c?.coverMedia} />
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border rounded-lg p-5" style={{ background: "var(--sc-primary-soft)" }}>
           <div>
@@ -269,7 +304,7 @@ export function StudentLifePage({ bundle }: { bundle: SiteBundle }) {
   const c = contentOf<StudentLifeContent>(bundle, "student-life");
   return (
     <div>
-      <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "student-life")?.navLabel ?? "Student Life"} subtitle={c?.intro || undefined} />
+      <PageHero bundle={bundle} title={bundle.sections.find((s) => s.sectionKey === "student-life")?.navLabel ?? "Student Life"} subtitle={c?.intro || undefined} coverMedia={c?.coverMedia} />
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10">
         {(c?.clubs && c.clubs.length > 0) ? (
           <section>
@@ -351,14 +386,23 @@ export function NewsPage({ bundle }: { bundle: SiteBundle }) {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-5">
         {news.length === 0 && <EmptyState label="No announcements have been published yet." />}
         {news.map((n) => (
-          <Card key={n.id}><CardContent className="p-6">
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <Badge variant="secondary">{n.category}</Badge>
-              <time>{formatDate(n.publishedAt ?? n.createdAt)}</time>
+          <Card key={n.id} className={n.media ? "overflow-hidden" : ""}>
+            <div className="grid sm:grid-cols-[1fr_auto]">
+              {n.media && (
+                <div className="sm:w-52 h-40 bg-muted">
+                  <CoverPhoto media={n.media} className="w-full h-full object-cover" />
+                </div>
+              )}
+              <CardContent className={`p-6 ${n.media ? "sm:col-start-1 sm:row-start-1" : ""}`}>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <Badge variant="secondary">{n.category}</Badge>
+                  <time>{formatDate(n.publishedAt ?? n.createdAt)}</time>
+                </div>
+                <h2 className="text-lg font-semibold mt-2">{n.title}</h2>
+                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{n.body}</p>
+              </CardContent>
             </div>
-            <h2 className="text-lg font-semibold mt-2">{n.title}</h2>
-            <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{n.body}</p>
-          </CardContent></Card>
+          </Card>
         ))}
       </div>
     </div>
@@ -376,8 +420,18 @@ export function GalleryPage({ bundle }: { bundle: SiteBundle }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((g) => (
             <figure key={g.id} className="rounded-lg overflow-hidden border">
-              <div className="aspect-[4/3]" style={tileStyle(g.gradientFrom, g.gradientTo)} role="img"
-                aria-label={`${g.title}${g.caption ? ` — ${g.caption}` : ""}`} />
+              {g.media ? (
+                <img
+                  src={g.media.url}
+                  alt={g.altText || g.media.alt || g.title}
+                  className="w-full aspect-[4/3] object-cover"
+                  loading="lazy"
+                  style={{ objectPosition: `${Math.round(g.media.focalX * 100)}% ${Math.round(g.media.focalY * 100)}%` }}
+                />
+              ) : (
+                <div className="aspect-[4/3]" style={tileStyle(g.gradientFrom, g.gradientTo)} role="img"
+                  aria-label={`${g.title}${g.caption ? ` — ${g.caption}` : ""}`} />
+              )}
               <figcaption className="p-3 text-sm">
                 <span className="font-medium">{g.title}</span>
                 {g.caption && <span className="text-muted-foreground"> — {g.caption}</span>}

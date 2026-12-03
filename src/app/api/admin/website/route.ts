@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getSiteBundle, writeAudit } from "@/lib/tenant";
+import { assertOwnedMedia } from "@/lib/mediaServer";
 import {
   ProfileConfigSchema, SECTION_SCHEMAS, SECTION_KEYS, DEFAULT_SECTION_LABELS, PUBLICATION_STATUSES,
 } from "@/lib/schemas";
@@ -13,6 +14,17 @@ import { z } from "zod";
 import { randomBytes } from "crypto";
 
 const DOMAIN_RE = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.[a-z0-9-]{1,63})+$/;
+
+/** Every media reference written by an admin must point at an asset owned by
+ *  the SAME school (the session school) — a foreign school's media id is
+ *  rejected instead of silently saved. This mirrors the production RLS check. */
+async function rejectedMediaId(schoolId: string, ids: (string | null | undefined)[]): Promise<string | null> {
+  for (const id of ids) {
+    if (!id) continue;
+    if (!(await assertOwnedMedia(schoolId, id))) return id;
+  }
+  return null;
+}
 
 export async function GET() {
   const user = await requireUser(["SCHOOL_ADMIN"]);
@@ -70,12 +82,12 @@ export async function GET() {
     profile: school.website,
     sections,
     news: school.newsItems.map((n) => ({
-      id: n.id, title: n.title, body: n.body, category: n.category,
+      id: n.id, title: n.title, body: n.body, category: n.category, mediaId: n.mediaId,
       isPublished: n.isPublished, publishedAt: n.publishedAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString(),
     })),
     gallery: school.galleryItems.map((g) => ({
-      id: g.id, title: g.title, caption: g.caption, category: g.category,
-      gradientFrom: g.gradientFrom, gradientTo: g.gradientTo,
+      id: g.id, title: g.title, caption: g.caption, category: g.category, mediaId: g.mediaId,
+      altText: g.altText, gradientFrom: g.gradientFrom, gradientTo: g.gradientTo,
       isPublished: g.isPublished, displayOrder: g.displayOrder,
     })),
     enquiries: school.enquiries.map((e) => ({
@@ -144,7 +156,16 @@ export async function POST(req: Request) {
         if (!cfg.success) return NextResponse.json({ error: cfg.error.issues[0].message, field: cfg.error.issues[0].path.join(".") }, { status: 400 });
         delete (cfg.data as Record<string, unknown>).publicationStatus; // publish is a separate action
         if (Object.keys(cfg.data).length === 0) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
-        await db.websiteProfile.update({ where: { schoolId }, data: cfg.data });
+        // Uploaded-image slots must reference THIS school's media assets.
+        const mediaSlots = [cfg.data.logoMediaId, cfg.data.heroMediaId, cfg.data.heroMobileMediaId, cfg.data.ogMediaId]
+          .filter((v): v is string => typeof v === "string" && v.length > 0);
+        const foreign = await rejectedMediaId(schoolId, mediaSlots);
+        if (foreign) return NextResponse.json({ error: "That image does not belong to your school's media library." }, { status: 400 });
+        // An empty string clears the slot (stored as null).
+        const data = cfg.data as Record<string, unknown>;
+        for (const k of ["logoMediaId", "heroMediaId", "heroMobileMediaId", "ogMediaId"])
+          if (data[k] === "") data[k] = null;
+        await db.websiteProfile.update({ where: { schoolId }, data });
         await writeAudit(schoolId, user.email, "update.profile", Object.keys(cfg.data).join(", "));
         return NextResponse.json({ ok: true });
       }
@@ -179,10 +200,20 @@ export async function POST(req: Request) {
         const schema = SECTION_SCHEMAS[key.data];
         const content = schema.safeParse(p.content ?? {});
         if (!content.success) return NextResponse.json({ error: content.error.issues[0].message, field: content.error.issues[0].path.join(".") }, { status: 400 });
+        // Media references inside section content (covers, leadership
+        // portraits) must be owned by the same school.
+        const c = content.data as Record<string, unknown>;
+        const refs: string[] = [];
+        if (typeof c.coverMediaId === "string" && c.coverMediaId) refs.push(c.coverMediaId);
+        if (Array.isArray(c.leadership))
+          for (const l of c.leadership as { portraitMediaId?: unknown }[])
+            if (typeof l.portraitMediaId === "string" && l.portraitMediaId) refs.push(l.portraitMediaId);
+        const foreignSection = await rejectedMediaId(schoolId, refs);
+        if (foreignSection) return NextResponse.json({ error: "A cover or portrait image does not belong to your school's media library." }, { status: 400 });
         const section = await db.websiteSection.findUnique({ where: { schoolId_sectionKey: { schoolId, sectionKey: key.data } } });
         const allowed: Record<string, unknown> = { content: JSON.stringify(content.data) };
         if (typeof p.isEnabled === "boolean" && !section?.isMandatory) allowed.isEnabled = p.isEnabled;
-        if (typeof p.navLabel === "string" && !section?.isMandatory) allowed.navLabel = p.navLabel.trim().slice(0, 40) || DEFAULT_SECTION_LABELS[key.data];
+        if (typeof p.navLabel === "string" && !section?.isMandatory) allowed.navLabel = (p.navLabel as string).trim().slice(0, 40) || DEFAULT_SECTION_LABELS[key.data];
         if (section) {
           await db.websiteSection.update({ where: { id: section.id }, data: allowed });
         } else {
@@ -256,9 +287,12 @@ export async function POST(req: Request) {
           body: z.string().trim().min(3).max(5000),
           category: z.string().trim().max(60).default("Announcement"),
           isPublished: z.boolean().default(false),
+          mediaId: z.string().trim().max(64).nullable().optional(), // cover image from the Media Library
         });
         const item = schema.safeParse(p);
         if (!item.success) return NextResponse.json({ error: item.error.issues[0].message }, { status: 400 });
+        if (item.data.mediaId && !(await assertOwnedMedia(schoolId, item.data.mediaId)))
+          return NextResponse.json({ error: "That cover image does not belong to your school's media library." }, { status: 400 });
         const created = await db.newsItem.create({
           data: { schoolId, ...item.data, publishedAt: item.data.isPublished ? new Date() : null },
         });
@@ -271,9 +305,12 @@ export async function POST(req: Request) {
           id: z.string().min(1), title: z.string().trim().min(3).max(160).optional(),
           body: z.string().trim().min(3).max(5000).optional(), category: z.string().trim().max(60).optional(),
           isPublished: z.boolean().optional(),
+          mediaId: z.string().trim().max(64).nullable().optional(), // set or clear the cover image
         });
         const item = schema.safeParse(p);
         if (!item.success) return NextResponse.json({ error: "Invalid news update" }, { status: 400 });
+        if (item.data.mediaId && !(await assertOwnedMedia(schoolId, item.data.mediaId)))
+          return NextResponse.json({ error: "That cover image does not belong to your school's media library." }, { status: 400 });
         const { id, ...data } = item.data;
         const existing = await db.newsItem.findFirst({ where: { id, schoolId } });
         if (!existing) return NextResponse.json({ error: "News item not found for your school" }, { status: 404 });
@@ -297,7 +334,9 @@ export async function POST(req: Request) {
         const schema = z.object({
           title: z.string().trim().min(2).max(120),
           caption: z.string().trim().max(400).optional(),
+          altText: z.string().trim().max(300).optional(), // accessibility text for screen readers
           category: z.string().trim().max(60).default("Campus Life"),
+          mediaId: z.string().trim().max(64).nullable().optional(), // image from the Media Library
           gradientFrom: z.string().regex(/^#[0-9a-fA-F]{6}$/),
           gradientTo: z.string().regex(/^#[0-9a-fA-F]{6}$/),
           isPublished: z.boolean().default(true),
@@ -305,6 +344,8 @@ export async function POST(req: Request) {
         });
         const item = schema.safeParse(p);
         if (!item.success) return NextResponse.json({ error: item.error.issues[0].message }, { status: 400 });
+        if (item.data.mediaId && !(await assertOwnedMedia(schoolId, item.data.mediaId)))
+          return NextResponse.json({ error: "That image does not belong to your school's media library." }, { status: 400 });
         const created = await db.galleryItem.create({ data: { schoolId, ...item.data } });
         await writeAudit(schoolId, user.email, "gallery.create", item.data.title);
         return NextResponse.json({ ok: true, id: created.id });
@@ -314,12 +355,16 @@ export async function POST(req: Request) {
         const schema = z.object({
           id: z.string().min(1), title: z.string().trim().min(2).max(120).optional(),
           caption: z.string().trim().max(400).optional(), category: z.string().trim().max(60).optional(),
+          altText: z.string().trim().max(300).optional(),
+          mediaId: z.string().trim().max(64).nullable().optional(), // set, change or clear the image
           gradientFrom: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
           gradientTo: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
           isPublished: z.boolean().optional(), displayOrder: z.number().int().min(0).max(99).optional(),
         });
         const item = schema.safeParse(p);
         if (!item.success) return NextResponse.json({ error: "Invalid gallery update" }, { status: 400 });
+        if (item.data.mediaId && !(await assertOwnedMedia(schoolId, item.data.mediaId)))
+          return NextResponse.json({ error: "That image does not belong to your school's media library." }, { status: 400 });
         const { id, ...data } = item.data;
         const existing = await db.galleryItem.findFirst({ where: { id, schoolId } });
         if (!existing) return NextResponse.json({ error: "Gallery item not found for your school" }, { status: 404 });

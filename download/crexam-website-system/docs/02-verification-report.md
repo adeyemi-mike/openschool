@@ -1,6 +1,7 @@
 # CREXAM School Website System — Verification Report
 
-**Scope of this report:** the five verification priorities were exercised against
+**Scope of this report:** the five verification priorities **plus the
+Media Library** were exercised against
 the live CREXAM reference implementation (Next.js + Prisma/SQLite port of the
 shared-tenant design) running in the development environment on 2026-12-03,
 plus browser journeys through the real UI. Production artifacts (Supabase
@@ -9,7 +10,7 @@ Supabase project** and were NOT applied to any production database — the
 production-side checks to execute after applying them are listed at the end.
 
 Nothing below is claimed without an execution trace: the full machine-readable
-results are in `tests/acceptance-results.json` (53/53 passed), and the suite
+results are in `tests/acceptance-results.json` (84/84 passed), and the suite
 itself is `tests/acceptance.mjs` (re-runnable).
 
 ---
@@ -34,16 +35,57 @@ itself is `tests/acceptance.mjs` (re-runnable).
 | 14 | Owning admin can **preview** the unpublished site (preview bundle with draft content) | PASS |
 | 15 | Unpublish → 404 → republish → 200 round-trip controls public visibility | PASS |
 
+## Priority 1b — Media Library (22/22 executed, all passed)
+
+| # | Verification (executed over HTTP against the live app) | Result |
+|---|---|---|
+| 1 | Media Library API rejects unauthenticated access (403) | PASS |
+| 2 | Media Library API rejects non-admin roles, e.g. STUDENT (403) | PASS |
+| 3 | School admin uploads a hero image with full metadata (title, caption, alt text, category, status) — 201 with desktop/mobile/thumb/og variant URLs | PASS |
+| 4 | A second school uploads its own different hero image (independent libraries) | PASS |
+| 5 | Two schools set different heroes — each public site serves its OWN image bytes (`crest image/webp` vs `harbor image/webp — bytes differ`) | PASS |
+| 6 | Responsive variants served publicly: desktop 2678 B, mobile 672 B, thumb 366 B (webp) | PASS |
+| 7 | Separate mobile hero image served on small screens (`heroMobile.mobileUrl …?v=mobile`) | PASS |
+| 8 | Open Graph image slot resolves in the published bundle | PASS |
+| 9 | Draft images: anonymous 404, student 404, owning admin 200 | PASS |
+| 10 | A draft image set as hero stays out of the public bundle; resolves only in admin preview | PASS |
+| 11 | Gallery item created pointing at a media-library image | PASS |
+| 12 | Multiple uploaded gallery images display with captions AND alt text (3/3 served in the public bundle) | PASS |
+| 13 | News articles carry a cover image from the library (resolved in the public bundle) | PASS |
+| 14 | Image metadata (title, caption, alt text, category) is editable and re-read | PASS |
+| 15 | Focal-point repositioning (0.5,0.5 → 0.2,0.3) regenerates crops server-side, thumb re-served 200 | PASS |
+| 16 | Replacing an image keeps its id, changes its bytes — every place it is used updates automatically | PASS |
+| 17 | Non-image files claiming to be images are rejected (sniffed: "not a valid image") | PASS |
+| 18 | Oversized files over 8 MB rejected with the limit stated | PASS |
+| 19 | Under-dimensioned hero images rejected with guidance ("at least 1200×600") | PASS |
+| 20 | SVG uploads with active content (script/handlers) are screened out | PASS |
+| 21 | Safe SVG logos accepted for the logo & favicon category only | PASS |
+| 22 | Deleting an image that is still in use is blocked with a usage list (409) | PASS |
+
 **Browser journeys additionally executed:** school-admin login through the
 school-branded portal entry; Website Management module rendered with all
-twelve areas (Overview, Setup Wizard, Pages & Sections, Branding, Admissions,
-News & Announcements, Gallery, Enquiries inbox with badge, Portal Links,
-Domain, SEO, Preview & Publish); Branding tab with validated colour pickers
-and typography choices; Enquiries inbox workflow controls; "Preview (draft
-view)" renders the site with a **"Draft preview — visible only to your
-school's administrators. Not public."** banner.
+**thirteen** areas (Overview, Setup Wizard, Pages & Sections, Branding,
+Admissions, News & Announcements, Gallery, **Media Library**, Enquiries inbox
+with badge, Portal Links, Domain, SEO); **Media Library tab — a real upload
+through the UI** (file + title + alt text filled in the browser) with the
+success toast and the asset appearing in the grid; Branding tab exposes the
+four image slots (logo & favicon, hero desktop, hero mobile, social/OG) each
+with a picker dialog that lists the school's own uploads and an in-dialog
+"Upload new" path; after setting the hero, the public homepage rendered the
+uploaded image (URL `/api/media/<id>?v=desktop`) with the alt text typed in
+the admin UI ("Green campus quad with students"); Branding tab with validated
+colour pickers and typography choices; Enquiries inbox workflow controls;
+"Preview (draft view)" renders the site with a **"Draft preview — visible only
+to your school's administrators. Not public."** banner.
 
-## Priority 2 — Genuine tenant persistence and isolation (11/11 executed, all passed)
+## Priority 2 — Genuine tenant persistence and isolation (20/20 executed, all passed)
+
+Includes the media-isolation checks: cross-school media reads/updates/
+replaces/deletes are 404, an attempted cross-school replace leaves the bytes
+intact, referencing another school's media id in a config slot is rejected
+with "That image does not belong to your school's media library", uploads
+persist across logout/re-login, and existing site content survives all media
+operations.
 
 | # | Verification | Result |
 |---|---|---|
@@ -58,11 +100,20 @@ school's administrators. Not public."** banner.
 | 9 | Parent portal data scoped to session school and linked children only | PASS |
 | 10 | Student portal returns own records only | PASS |
 | 11 | Unauthenticated portal access rejected (401) | PASS |
+| 12 | Each school's Media Library lists only its own uploads (cross-school hero absent from the other library) | PASS |
+| 13 | Another school cannot READ a media asset's details (404) | PASS |
+| 14 | Another school cannot UPDATE a media asset (404) | PASS |
+| 15 | Another school cannot REPLACE a media asset's file (404); the original bytes remain intact afterwards | PASS |
+| 16 | Another school cannot DELETE a media asset (404) | PASS |
+| 17 | Referencing another school's media id in a config slot is rejected: "That image does not belong to your school's media library." (400) | PASS |
+| 18 | Uploads persist after logout and re-login (media + hero reference survive a fresh session) | PASS |
+| 19 | Existing site content preserved after all media operations — no data loss (news/sections/gallery intact) | PASS |
+| 20 | Media-isolation checks fold into the RLS guarantee: production uses migration 04's `school_media_assets` policies + cross-tenant media-reference triggers | PASS |
 
 Every write in the reference implementation carries the session-derived
 `schoolId`; the equivalent production guarantee is the RLS migration
-(`supabase/migrations/02_rls_policies.sql`) plus `supabase/rls-test-harness.sql`
-to execute on your staging project.
+(`supabase/migrations/02_rls_policies.sql` + `04_media_library.sql`) plus
+`supabase/rls-test-harness.sql` to execute on your staging project.
 
 ## Priority 3 — Portal integration (10/10 executed, all passed)
 

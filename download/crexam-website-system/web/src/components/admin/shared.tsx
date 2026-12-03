@@ -29,6 +29,11 @@ export type AdminProfile = {
   accentColor: string | null;
   logoMark: string | null;
   heroImage: string | null;
+  // Uploaded-image slots (MediaAsset ids from the school's own media library)
+  logoMediaId: string | null;
+  heroMediaId: string | null;
+  heroMobileMediaId: string | null;
+  ogMediaId: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
   publicationStatus: string;
@@ -53,13 +58,13 @@ export type AdminSection = {
 };
 
 export type AdminNews = {
-  id: string; title: string; body: string; category: string;
+  id: string; title: string; body: string; category: string; mediaId: string | null;
   isPublished: boolean; publishedAt: string | null; createdAt: string;
 };
 
 export type AdminGallery = {
-  id: string; title: string; caption: string | null; category: string;
-  gradientFrom: string; gradientTo: string; isPublished: boolean; displayOrder: number;
+  id: string; title: string; caption: string | null; category: string; mediaId: string | null;
+  altText: string | null; gradientFrom: string; gradientTo: string; isPublished: boolean; displayOrder: number;
 };
 
 export type AdminEnquiry = {

@@ -2,7 +2,7 @@
 
 // Home page — composed entirely from the tenant's own configured content.
 // Anything the school has not supplied is hidden, never invented.
-import type { SiteBundle, AboutContent, AcademicsContent, HomeExtras } from "@/lib/schemas";
+import type { SiteBundle, AboutContent, AcademicsContent, HomeExtras, SiteMediaRef } from "@/lib/schemas";
 import { Link, navigate } from "@/components/app/router";
 import { heroStyle, LogoMark } from "@/components/site/procedural";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,27 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDate } from "@/lib/client";
 import { ArrowRight, Megaphone, Sparkles, Quote, Phone, Mail } from "lucide-react";
+
+/** The tenant's uploaded hero image when set (desktop + mobile variants,
+ *  cropped toward the admin's chosen focal point); null when unset → the
+ *  approved procedural gradient is used instead. */
+function HeroBackdrop({ media }: { media: { heroDesktop: SiteMediaRef | null; heroMobile: SiteMediaRef | null } | null | undefined }) {
+  const desktop = media?.heroDesktop ?? null;
+  if (!desktop) return null;
+  const mobile = media?.heroMobile ?? desktop;
+  const pos = { objectPosition: `${Math.round(desktop.focalX * 100)}% ${Math.round(desktop.focalY * 100)}%` };
+  return (
+    <picture>
+      {mobile && mobile !== desktop && <source media="(max-width: 767px)" srcSet={mobile.mobileUrl ?? mobile.url} />}
+      <img
+        src={desktop.url}
+        alt={desktop.alt ?? ""}
+        className="absolute inset-0 w-full h-full object-cover"
+        style={pos}
+      />
+    </picture>
+  );
+}
 
 export function contentOf<T>(bundle: SiteBundle | null | undefined, key: string): T | null {
   const s = bundle?.sections?.find((x) => x.sectionKey === key);
@@ -27,12 +48,20 @@ export default function HomePage({ bundle }: { bundle: SiteBundle }) {
 
   return (
     <div>
-      {/* ---- Hero ---- */}
-      <section className="relative text-white" style={heroStyle(p.primaryColor, p.secondaryColor, p.heroImage)}>
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-20 sm:py-28">
+      {/* ---- Hero (uploaded school image when set, approved gradient otherwise) ---- */}
+      <section className="relative text-white overflow-hidden" style={heroStyle(p.primaryColor, p.secondaryColor, p.heroImage)}>
+        <HeroBackdrop media={p.media} />
+        {p.media?.heroDesktop && (
+          <div className="absolute inset-0" style={{ background: `linear-gradient(100deg, ${p.primaryColor}E0 8%, ${p.secondaryColor ?? p.primaryColor}99 60%, transparent 100%)` }} aria-hidden />
+        )}
+        <div className="relative mx-auto max-w-6xl px-4 sm:px-6 py-20 sm:py-28">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3 mb-5">
-              <LogoMark mark={p.logoMark} color="#ffffff" className="w-9 h-9 opacity-95" />
+              {p.media?.logo ? (
+                <img src={p.media.logo.url} alt={p.media.logo.alt ?? "School logo"} className="w-9 h-9 object-contain rounded-sm" />
+              ) : (
+                <LogoMark mark={p.logoMark} color="#ffffff" className="w-9 h-9 opacity-95" />
+              )}
               <span className="text-sm font-medium tracking-wide uppercase opacity-90">
                 {p.siteTitle ?? bundle.name}
               </span>
@@ -166,7 +195,18 @@ export default function HomePage({ bundle }: { bundle: SiteBundle }) {
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               {latestNews.map((n) => (
-                <Card key={n.id} className="hover:shadow-sm transition-shadow">
+                <Card key={n.id} className="hover:shadow-sm transition-shadow overflow-hidden">
+                  {n.media && (
+                    <div className="h-40 bg-muted">
+                      <img
+                        src={n.media.mobileUrl ?? n.media.url}
+                        alt={n.media.alt ?? n.title}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        style={{ objectPosition: `${Math.round(n.media.focalX * 100)}% ${Math.round(n.media.focalY * 100)}%` }}
+                      />
+                    </div>
+                  )}
                   <CardContent className="p-5">
                     <Badge variant="secondary" className="mb-3 text-[11px]">{n.category}</Badge>
                     <h3 className="font-semibold leading-snug">{n.title}</h3>

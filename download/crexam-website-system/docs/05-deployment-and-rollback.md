@@ -17,8 +17,9 @@ Shared production Supabase backend (Lovable preview + Vercel production):
 | 1 | Review + apply `01_website_schema.sql` (after ADAPT edits) | Supabase SQL editor (staging first) | `drop table ... cascade` — safe: no existing table references them |
 | 2 | Review + apply `02_rls_policies.sql` | same | `drop policy` per policy (names are listed) — existing tables' RLS untouched |
 | 3 | Apply `03_storage_and_provisioning.sql` (two new buckets + provisioning fn) | same | buckets/policies removable; function droppable |
+| 3b | Apply `04_media_library.sql` (media_assets table + RLS + guards; NO new bucket) | same | fully droppable — see rollback block |
 | 4 | Run `rls-test-harness.sql` | staging SQL editor | self-rolling-back (`raise` at end) |
-| 5 | Deploy the four Edge Functions | `supabase functions deploy <name> --no-verify-jwt` | delete function |
+| 5 | Deploy the five Edge Functions | `supabase functions deploy <name> --no-verify-jwt` | delete function |
 | 6 | Merge the frontend (components from `web/`) into the Lovable project; deploy through the normal Lovable/Vercel flow | git | git revert |
 | 7 | Provision per-school defaults: `select provision_school_website('<id>');` | SQL editor, per school | rows deletable |
 | 8 | Per-school domain: add domain in Vercel + school sets DNS CNAME; verify TXT token; activate | Vercel console + school_domains | deactivate domain, remove from Vercel |
@@ -37,6 +38,20 @@ school sites unreachable — schedule with schools.
 **Database (full manual rollback, in this order):**
 
 ```sql
+-- 0. media library (migration 04)
+drop trigger if exists trg_guard_profile_media on public.school_website_profiles;
+drop trigger if exists trg_guard_news_media on public.school_website_news;
+drop trigger if exists trg_guard_gallery_media on public.school_website_gallery;
+alter table public.school_website_profiles
+  drop column if exists logo_media_id, drop column if exists hero_media_id,
+  drop column if exists hero_mobile_media_id, drop column if exists og_media_id;
+alter table public.school_website_news drop column if exists media_id;
+alter table public.school_website_gallery
+  drop column if exists media_id, drop column if exists alt_text;
+drop table if exists public.school_media_assets;
+drop function if exists public.crexam_guard_media_references();
+drop function if exists public.crexam_guard_media_reference_single();
+drop function if exists public.crexam_media_belongs_to_school(uuid, uuid);
 -- 1. publication guard trigger
 drop trigger if exists trg_guard_website_publication on public.school_website_profiles;
 -- 2. audit tables
@@ -59,7 +74,10 @@ drop function if exists public.crexam_guard_website_publication();
 
 **Storage rollback:** remove the two policies created for the new buckets and
 delete the buckets (`school-website-assets`, `admissions-documents`) — assets
-are only website media; nothing pre-existing is affected.
+are only website media; nothing pre-existing is affected. NOTE: migration 04
+created NO new bucket (it reuses `school-website-assets`), so rolling back the
+Media Library never requires bucket surgery — deleting the media rows above
+plus the schools' `school-<id>/` objects (if desired) is sufficient.
 
 **Emergency publication stop:** a school site can be hidden instantly without
 any code change:

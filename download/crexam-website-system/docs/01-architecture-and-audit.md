@@ -24,6 +24,20 @@ CREXAM APPLICATION (one deployment, one database, one auth system)
 ├── Branding & assets
 │     Validated colours/fonts/logo-marks + storage bucket school-<id>/ paths.
 │
+├── Media Library (Website Management → Media Library)
+│     school_media_assets: one catalogue per school; files live in the SAME
+│     school-scoped bucket (school-<id>/) — no second storage system.
+│     13 image categories (logo/favicon, hero desktop/mobile, homepage banner,
+│     about/campus, academics, facilities, student life, admissions banners,
+│     leadership portraits, news, gallery, social/OG). Uploads are validated
+│     (type sniff, size, dimensions, SVG screening) and gain responsive
+│     variants (desktop/mobile/thumb/og) + a focal point for crops.
+│     Published images are public and cacheable; drafts are visible only to
+│     the owning school's admin; replacement keeps the asset id so every
+│     usage updates; deletion is blocked while the image is in use.
+│     Reference: src/lib/{media,storage,mediaServer}.ts + admin tabs;
+│     Production: migration 04 + edge-functions/media-serve.
+│
 ├── Domain management
 │     school_domains: request → verify (DNS TXT) → activate; unique per school;
 │     one active custom domain; only verified+active domains resolve.
@@ -44,6 +58,11 @@ CREXAM APPLICATION (one deployment, one database, one auth system)
 | Reference (verified here) | Production artifact (in this package) |
 |---|---|
 | `/api/public/site` (narrow public endpoint) | `edge-functions/site-bundle` |
+| `/api/media/[id]?v=…` (status-gated image serving) | `edge-functions/media-serve` |
+| `src/lib/storage.ts` upload validation + variant generation | same pipeline run server-side at upload/replace time (see guide §3b) |
+| `src/lib/media.ts` categories/limits | `school_media_assets` checks in `04_media_library.sql` |
+| `assertOwnedMedia` on every media write | `crexam_media_belongs_to_school` triggers in `04_media_library.sql` |
+| files under `db/media/<schoolId>/` | `school-website-assets/school-<school_id>/` objects (bucket from migration 03) |
 | `/api/auth/login` + sessions | existing Supabase auth (JWT) — unchanged |
 | Prisma queries with session-scoped `schoolId` | Supabase RLS (`02_rls_policies.sql`) |
 | `/api/public/admissions` | `edge-functions/admissions-submit` |
@@ -88,8 +107,15 @@ applying the package (this is Milestone 1 on your side):
    `school_domains` table provided here — do not create a duplicate).
 5. Existing public site routes and the router (hash vs path routing) so the
    portable components' `navigate()` map onto it.
-6. Storage buckets already present (create the two new buckets only if absent).
+6. Storage buckets already present, and the `storage.objects` RLS policies
+   covering them (inspect BEFORE adding tables, buckets or policies — the
+   Media Library reuses the existing school-scoped bucket from migration 03
+   rather than creating new storage infrastructure; align folder naming
+   `school-<school_id>/` with what your policies already expect).
 7. Existing Edge Functions layout and deploy workflow.
+8. Whether image bytes are currently served straight from a public bucket
+   (if so, keep the Media Library's status gate in `media-serve` in front of
+   published/draft decisions so drafts can never be fetched by URL guess).
 
 Every place that depends on these facts is marked `ADAPT` in the SQL and
 TypeScript files.

@@ -10,7 +10,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
-import { readMediaFile, cleanupFiles } from "@/lib/storage";
+import { readMediaFile } from "@/lib/storage";
 import { parseVariants } from "@/lib/mediaServer";
 import { MEDIA_VARIANTS } from "@/lib/media";
 
@@ -38,13 +38,6 @@ export async function GET(req: Request, ctx: Ctx) {
   const file = await readMediaFile(row.schoolId, info.file);
   if (!file) return new NextResponse("Not found", { status: 404 });
 
-  // GC orphaned variant files that the row no longer references.
-  const referenced = new Set([row.storagePath, ...Object.values(variants).map((v) => v.file)]);
-  const orphans = [info.file].filter((f) => !referenced.has(f));
-  if (orphans.length === 0 && info.file !== row.storagePath && !referenced.has(info.file)) {
-    // unreachable, kept for clarity
-  }
-
   const headers = new Headers();
   headers.set("Content-Type", file.mime);
   headers.set("X-Content-Type-Options", "nosniff");
@@ -59,7 +52,3 @@ export async function GET(req: Request, ctx: Ctx) {
 
   return new NextResponse(new Uint8Array(file.buffer), { status: 200, headers });
 }
-
-// Keep tree-shaken import referenced (cleanupFiles used by the delete path in
-// the admin routes; imported here only to share the module graph typing).
-void cleanupFiles;

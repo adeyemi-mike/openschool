@@ -26,6 +26,19 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+/** Multipart form upload (media library files). Never sends a school id —
+ *  the server derives the tenant from the session cookie. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(path, { method: "POST", credentials: "same-origin", body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error((data && (data.error as string)) || `Upload failed (${res.status})`);
+    (err as Error & { data?: unknown }).data = data;
+    throw err;
+  }
+  return data as T;
+}
+
 export function useApi<T>(path: string | null, deps: unknown[] = []) {
   const [state, setState] = useState<{ data: T | null; error: string | null; fetched: boolean }>({
     data: null,

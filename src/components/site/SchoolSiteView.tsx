@@ -41,10 +41,37 @@ function NavLink({ to, label, active }: { to: string; label: string; active: boo
 export default function SchoolSiteView({ slug, page, preview }: { slug: string; page: string; preview?: boolean }) {
   const { data: bundle, error, loading } = useApi<SiteBundle>(`/api/public/site?slug=${encodeURIComponent(slug)}${preview ? "&preview=1" : ""}`);
 
-  // Tenant SEO fields drive the document title (production: per-domain metadata)
+  // Tenant SEO fields drive the document title + social preview meta tags
+  // (production: per-domain metadata). The OG image comes from the school's
+  // own media library when one has been set.
   useEffect(() => {
     if (bundle) {
       document.title = bundle.profile.seoTitle || `${bundle.profile.siteTitle ?? bundle.name} — ${bundle.name}`;
+      const desc = bundle.profile.seoDescription || bundle.profile.tagline || "";
+      const setMeta = (key: string, name: string, content: string) => {
+        let el = document.head.querySelector<HTMLMetaElement>(key);
+        if (!el) {
+          el = document.createElement("meta");
+          el.setAttribute("name", name);
+          el.setAttribute("property", name.startsWith("og:") ? name : undefined as unknown as string);
+          document.head.appendChild(el);
+        }
+        el.setAttribute("content", content);
+      };
+      const setProp = (prop: string, content: string) => {
+        let el = document.head.querySelector<HTMLMetaElement>(`meta[property="${prop}"]`);
+        if (!el) {
+          el = document.createElement("meta");
+          el.setAttribute("property", prop);
+          document.head.appendChild(el);
+        }
+        el.setAttribute("content", content);
+      };
+      if (desc) setMeta("meta[name=description]", "description", desc);
+      setProp("og:title", document.title);
+      if (desc) setProp("og:description", desc);
+      setProp("og:site_name", bundle.profile.siteTitle ?? bundle.name);
+      setProp("og:image", bundle.profile.media?.og ? bundle.profile.media.og.url : "");
     }
     return () => { document.title = "CREXAM — PillarsConnect"; };
   }, [bundle]);
@@ -87,6 +114,12 @@ export default function SchoolSiteView({ slug, page, preview }: { slug: string; 
   const p = bundle.profile;
   const navSections = bundle.sections.filter((s) => s.sectionKey !== "home-extras");
   const siteTitle = p.siteTitle ?? bundle.name;
+  // Uploaded logo (Media Library) with the approved procedural mark as fallback.
+  const HeaderLogo = () => p.media?.logo ? (
+    <img src={p.media.logo.url} alt={p.media.logo.alt ?? `${siteTitle} logo`} className="w-8 h-8 object-contain shrink-0" />
+  ) : (
+    <LogoMark mark={p.logoMark} color="#ffffff" className="w-8 h-8 shrink-0" />
+  );
 
   const renderPage = () => {
     switch (page) {
@@ -117,7 +150,7 @@ export default function SchoolSiteView({ slug, page, preview }: { slug: string; 
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="h-16 flex items-center justify-between gap-4">
             <Link to={`/site/${bundle.slug}`} className="flex items-center gap-3 min-w-0">
-              <LogoMark mark={p.logoMark} color="#ffffff" className="w-8 h-8 shrink-0" />
+              <HeaderLogo />
               <span className="truncate">
                 <span className="block leading-tight font-semibold" style={{ fontFamily: "var(--sc-heading-font)" }}>{siteTitle}</span>
                 {bundle.motto && <span className="hidden sm:block text-[10px] uppercase tracking-wider text-white/70">{bundle.motto}</span>}
@@ -148,7 +181,7 @@ export default function SchoolSiteView({ slug, page, preview }: { slug: string; 
                   <SheetTitle className="sr-only">Website menu</SheetTitle>
                   <div className="p-4 text-white h-full overflow-y-auto" style={{ background: `linear-gradient(160deg, ${p.primaryColor}, ${p.secondaryColor ?? p.primaryColor})` }}>
                     <div className="flex items-center gap-2 mb-4">
-                      <LogoMark mark={p.logoMark} color="#ffffff" className="w-7 h-7" />
+                      <HeaderLogo />
                       <span className="font-semibold">{siteTitle}</span>
                     </div>
                     <nav className="grid gap-1" aria-label="School website sections">
@@ -181,7 +214,7 @@ export default function SchoolSiteView({ slug, page, preview }: { slug: string; 
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10 md:grid-cols-3">
           <div>
             <div className="flex items-center gap-3">
-              <LogoMark mark={p.logoMark} color="#ffffff" className="w-9 h-9" />
+              <HeaderLogo />
               <div>
                 <p className="font-semibold" style={{ fontFamily: "var(--sc-heading-font)" }}>{siteTitle}</p>
                 {bundle.motto && <p className="text-xs text-white/70 italic">“{bundle.motto}”</p>}

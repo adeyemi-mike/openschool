@@ -45,7 +45,19 @@ export const AboutContentSchema = z.object({
   facilities: z.array(z.object({ name: shortText, description: para })).default([]),
   coverMediaId: mediaRef.optional(), // campus image shown as the page banner
 });
-export type AboutContent = z.infer<typeof AboutContentSchema>;
+// The bundle flavour of the content: the stored fields plus the media refs
+// resolved server-side (see getSiteBundle) for public and preview rendering.
+export type AboutContent = {
+  history?: string;
+  mission?: string;
+  vision?: string;
+  coverMediaId?: string | null;
+  coverMedia?: SiteMediaRef | null;
+  coreValues?: { title: string; description: string }[];
+  leadership?: { name: string; role: string; bio: string; portraitMediaId?: string | null; portraitMedia?: SiteMediaRef | null }[];
+  principalMessage?: { title: string; body: string };
+  facilities?: { name: string; description: string }[];
+};
 
 export const AcademicsContentSchema = z.object({
   intro: para.default(""),
@@ -58,7 +70,7 @@ export const AcademicsContentSchema = z.object({
   })).default([]),
   departments: z.array(z.object({ name: shortText, description: para })).default([]),
 });
-export type AcademicsContent = z.infer<typeof AcademicsContentSchema>;
+export type AcademicsContent = z.infer<typeof AcademicsContentSchema> & { coverMedia?: SiteMediaRef | null };
 
 export const AdmissionsContentSchema = z.object({
   session: shortText.default(""),
@@ -75,7 +87,7 @@ export const AdmissionsContentSchema = z.object({
   contactEmail: z.string().trim().email().or(z.literal("")).default(""),
   contactPhone: shortText.default(""),
 });
-export type AdmissionsContent = z.infer<typeof AdmissionsContentSchema>;
+export type AdmissionsContent = z.infer<typeof AdmissionsContentSchema> & { coverMedia?: SiteMediaRef | null };
 
 export const StudentLifeContentSchema = z.object({
   intro: para.default(""),
@@ -84,7 +96,7 @@ export const StudentLifeContentSchema = z.object({
   activities: z.array(z.object({ name: shortText, description: para })).default([]),
   sports: para.default(""),
 });
-export type StudentLifeContent = z.infer<typeof StudentLifeContentSchema>;
+export type StudentLifeContent = z.infer<typeof StudentLifeContentSchema> & { coverMedia?: SiteMediaRef | null };
 
 export const ParentsContentSchema = z.object({
   intro: para.default(""),
@@ -229,6 +241,7 @@ export type SiteBundle = {
   name: string;
   abbreviation: string | null;
   motto: string | null;
+  tagline: string | null;
   schoolType: string;
   address: string | null;
   city: string | null;

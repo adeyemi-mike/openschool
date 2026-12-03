@@ -21,7 +21,10 @@ domain management, existing router). Write down the answers — they feed the
      (`ADAPT 1` and `ADAPT 2` markers);
    - confirm nothing existing is dropped or altered (by design nothing is).
 3. Apply it. Repeat for `02_rls_policies.sql` (adjust role literals to your
-   `profiles.role` values) and `03_storage_and_provisioning.sql`.
+   `profiles.role` values) and `03_storage_and_provisioning.sql`, then
+   `04_media_library.sql` (Media Library: `school_media_assets` table + RLS +
+   cross-tenant media-reference guards; it REUSES the bucket created in step
+   03 — no new bucket, no duplicated storage infrastructure).
 4. Provision an existing school: `select public.provision_school_website('<school-id>');`
    Repeat for every school that should receive the module (idempotent).
 5. Execute `supabase/rls-test-harness.sql` on staging with two test admins and
@@ -32,6 +35,7 @@ domain management, existing router). Write down the answers — they feed the
 ```bash
 supabase functions deploy tenant-resolve --no-verify-jwt
 supabase functions deploy site-bundle    --no-verify-jwt
+supabase functions deploy media-serve    --no-verify-jwt
 supabase functions deploy admissions-submit --no-verify-jwt
 supabase functions deploy seo --no-verify-jwt
 ```
@@ -49,7 +53,8 @@ client code, matching the technical rules.
    between admin editors and the public renderer).
 2. Copy `web/src/lib/websiteClient.ts` (Edge-Function data layer).
 3. Copy `web/src/components/site/*` (the shared website engine) and
-   `web/src/components/admin/*` (Website Management module) into the project,
+   `web/src/components/admin/*` (Website Management module, including the
+   Media Library tab + MediaPicker) into the project,
    keeping the shadcn/ui imports that the Lovable project already provides.
 4. Mount the Website Management module inside the EXISTING school-admin
    dashboard navigation (do not create a second dashboard) and the public
@@ -62,6 +67,40 @@ client code, matching the technical rules.
    matches the school website the visitor came from (the reference
    implementation's `/api/auth/login` shows the exact behaviour, including the
    rejection message for accounts from another school).
+
+### Step 3b — Media Library (tenant image management)
+
+The reference implementation of the full behaviour (validated in the 84-test
+suite) lives in:
+
+- `web/src/lib/media.ts` — the 13 image categories, statuses, variant names and
+  upload limits (8 MB; JPEG/PNG/WebP; safe SVG only for logo & favicon;
+  per-category minimum dimensions).
+- `web/src/lib/storage.ts` — upload validation (claimed mime, real-format
+  sniff, dimension rules, SVG active-content screening) and the processing
+  pipeline: preserve original + generate `desktop` (1600w webp), `mobile`
+  (768w webp), `thumb` (400×400 focal crop), `og` (1200×630 crop) variants.
+  In production the same pipeline runs server-side (Edge Function or your
+  image transform of choice) at upload and replace time.
+- `web/src/lib/mediaServer.ts` — tenant-scoped resolution (`resolveMediaRef`:
+  another school's id never resolves; drafts only in preview) and usage
+  tracking (delete guard).
+- `web/src/components/admin/tabs/MediaLibraryTab.tsx` — the admin UI:
+  upload with metadata, category/status/search filters, metadata editing,
+  focal-point repositioning (X/Y sliders + server-side crop regeneration),
+  replace-file-in-place, publish/unpublish, delete-with-usage-guard.
+- `web/src/components/admin/MediaPicker.tsx` — the reusable picker used by
+  Branding (logo & favicon, hero desktop/mobile, social/OG), News covers,
+  Gallery items and section covers/leadership portraits — one upload, many
+  usages, never duplicated files.
+- Storage layout: `school-website-assets/school-<school_id>/…` — the bucket
+  and its tenant-scoped RLS already exist from migration 03; migration 04 only
+  adds the `school_media_assets` catalogue table + guards.
+- Serving: bytes flow ONLY through the `media-serve` Edge Function
+  (`?id=<uuid>&v=desktop|mobile|thumb|og|original`), which enforces
+  `status`: published → public + cacheable; draft → owning school's admin /
+  super admin only, 404 otherwise. SVG is served with
+  `Content-Security-Policy: default-src 'none'; … sandbox` + `nosniff`.
 
 ## Step 4 — Domains and routing (production-only, manual)
 

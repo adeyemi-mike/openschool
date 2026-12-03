@@ -29,6 +29,41 @@ function json(body: unknown, status = 200) {
   });
 }
 
+/** URL of one media variant through the media-serve gateway. */
+function mediaUrl(id: string, variant: string): string {
+  return `/functions/v1/media-serve?id=${id}&v=${variant}`;
+}
+
+/** Resolve a media reference for the bundle. Draft assets resolve ONLY in
+ *  preview mode — a draft image never goes public (verified behaviour). */
+function resolveMedia(
+  id: string | null | undefined,
+  allowDraft: boolean
+): Record<string, unknown> | null {
+  if (!id) return null;
+  const m = (mediaRows.find((r: any) => r.id === id) as any) ?? null;
+  if (!m) return null;
+  if (m.status !== "published" && !allowDraft) return null;
+  const variants = typeof m.variants === "string" ? JSON.parse(m.variants ?? "{}") : (m.variants ?? {});
+  return {
+    id: m.id,
+    url: mediaUrl(m.id, variants.desktop ? "desktop" : "original"),
+    mobileUrl: variants.mobile ? mediaUrl(m.id, "mobile") : null,
+    thumbUrl: mediaUrl(m.id, variants.thumb ? "thumb" : "original"),
+    alt: m.alt_text ?? null,
+    caption: m.description ?? null,
+    focalX: m.focal_x ?? 0.5,
+    focalY: m.focal_y ?? 0.5,
+    width: m.width ?? null,
+    height: m.height ?? null,
+    status: m.status,
+    category: m.category,
+  };
+}
+
+// media rows cache for this request (filled inside the handler)
+const mediaRows: any[] = [];
+
 const DEFAULT_LABELS: Record<string, string> = {
   about: "About", academics: "Academics", admissions: "Admissions",
   "student-life": "Student Life", parents: "Parents", news: "News",
@@ -87,7 +122,7 @@ Deno.serve(async (req) => {
   }
 
   // ---- assemble the bundle ------------------------------------------------
-  const [{ data: schoolRow }, { data: profile }, { data: sections }, { data: news }, { data: gallery }] =
+  const [{ data: schoolRow }, { data: profile }, { data: sections }, { data: news }, { data: gallery }, { data: mediaAll }] =
     await Promise.all([
       admin.from("schools").select("*").eq("id", school.id).maybeSingle(),
       admin.from("school_website_profiles").select("*").eq("school_id", school.id).maybeSingle(),
@@ -95,7 +130,10 @@ Deno.serve(async (req) => {
       admin.from("school_website_news").select("*").eq("school_id", school.id)
         .order("published_at", { ascending: false }).limit(allowPreview ? 50 : 20),
       admin.from("school_website_gallery").select("*").eq("school_id", school.id).order("display_order"),
+      admin.from("school_media_assets").select("*").eq("school_id", school.id),
     ]);
+  mediaRows.length = 0;
+  (mediaAll ?? []).forEach((r: any) => mediaRows.push(r));
 
   const published = profile?.publication_status === "published";
   if (!allowPreview && !published) {
@@ -105,27 +143,41 @@ Deno.serve(async (req) => {
   const trimSections = (sections ?? [])
     .filter((s: any) => allowPreview || s.is_enabled)
     .filter((s: any) => s.section_key !== "home-extras")
-    .map((s: any) => ({
-      sectionKey: s.section_key,
-      navLabel: s.nav_label ?? DEFAULT_LABELS[s.section_key] ?? s.section_key,
-      isEnabled: s.is_enabled,
-      isMandatory: s.is_mandatory,
-      displayOrder: s.display_order,
-      content: typeof s.content === "string" ? JSON.parse(s.content) : (s.content ?? {}),
-    }));
+    .map((s: any) => {
+      const content = typeof s.content === "string" ? JSON.parse(s.content) : (s.content ?? {});
+      // resolve section cover + leadership portraits from the Media Library
+      if (content && typeof content.cover_media_id === "string")
+        content.coverMedia = resolveMedia(content.cover_media_id, allowPreview);
+      if (Array.isArray(content?.leadership)) {
+        content.leadership = content.leadership.map((l: any) => ({
+          ...l,
+          portraitMedia: resolveMedia(l.portrait_media_id, allowPreview),
+        }));
+      }
+      return {
+        sectionKey: s.section_key,
+        navLabel: s.nav_label ?? DEFAULT_LABELS[s.section_key] ?? s.section_key,
+        isEnabled: s.is_enabled,
+        isMandatory: s.is_mandatory,
+        displayOrder: s.display_order,
+        content,
+      };
+    });
 
   const trimNews = (news ?? [])
     .filter((n: any) => allowPreview || n.is_published)
     .map((n: any) => ({
       id: n.id, title: n.title, body: n.body, category: n.category,
       publishedAt: n.published_at ?? null, createdAt: n.created_at,
+      media: resolveMedia(n.media_id, allowPreview),
     }));
 
   const trimGallery = (gallery ?? [])
     .filter((g: any) => allowPreview || g.is_published)
     .map((g: any) => ({
       id: g.id, title: g.title, caption: g.caption, category: g.category,
-      storagePath: g.storage_path ?? null,
+      altText: g.alt_text ?? null,
+      media: resolveMedia(g.media_id, allowPreview),
     }));
 
   return json({
@@ -152,8 +204,16 @@ Deno.serve(async (req) => {
       secondaryColor: profile?.secondary_colour ?? null,
       accentColor: profile?.accent_colour ?? null,
       logoMark: profile?.logo_mark ?? null,
-      logoPath: profile?.logo_path ?? null,
-      heroImagePath: profile?.hero_image_path ?? null,
+      logoMediaId: profile?.logo_media_id ?? null,
+      heroMediaId: profile?.hero_media_id ?? null,
+      heroMobileMediaId: profile?.hero_mobile_media_id ?? null,
+      ogMediaId: profile?.og_media_id ?? null,
+      media: {
+        logo: resolveMedia(profile?.logo_media_id, allowPreview),
+        heroDesktop: resolveMedia(profile?.hero_media_id, allowPreview),
+        heroMobile: resolveMedia(profile?.hero_mobile_media_id, allowPreview),
+        og: resolveMedia(profile?.og_media_id, allowPreview),
+      },
       seoTitle: profile?.seo_title ?? null,
       seoDescription: profile?.seo_description ?? null,
       publicationStatus: profile?.publication_status ?? "draft",

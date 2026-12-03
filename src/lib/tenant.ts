@@ -135,6 +135,7 @@ export async function getSiteBundle(
     name: school.name,
     abbreviation: school.abbreviation,
     motto: school.motto,
+    tagline: school.tagline,
     schoolType: school.schoolType,
     address: school.address,
     city: school.city,
