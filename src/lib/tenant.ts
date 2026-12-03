@@ -8,6 +8,7 @@ import {
   DEFAULT_SECTION_LABELS,
   type SiteBundle,
 } from "@/lib/schemas";
+import { resolveMediaRef } from "@/lib/mediaServer";
 
 function parseSectionContent(sectionKey: string, raw: string): Record<string, unknown> {
   const schema = SECTION_SCHEMAS[sectionKey];
@@ -63,41 +64,71 @@ export async function getSiteBundle(
   // authenticated admin preview.
   if (!opts.preview && !published) return null;
 
-  const sections = school.sections
-    .filter((s) => opts.preview || s.isEnabled) // hide disabled sections publicly
-    .filter((s) => s.sectionKey !== "home-extras" || opts.preview)
-    .map((s) => ({
-      sectionKey: s.sectionKey,
-      navLabel: s.navLabel ?? DEFAULT_SECTION_LABELS[s.sectionKey] ?? s.sectionKey,
-      isEnabled: s.isEnabled,
-      isMandatory: s.isMandatory,
-      displayOrder: s.displayOrder,
-      content: parseSectionContent(s.sectionKey, s.content),
-    }))
-    .filter((s) => s.sectionKey !== "home-extras");
+  const sections = await Promise.all(
+    school.sections
+      .filter((s) => opts.preview || s.isEnabled) // hide disabled sections publicly
+      .filter((s) => s.sectionKey !== "home-extras" || opts.preview)
+      .map(async (s) => {
+        const content = parseSectionContent(s.sectionKey, s.content);
+        // Resolve the section cover + leadership portraits from the Media
+        // Library. Public mode resolves only published assets; preview mode
+        // also resolves drafts so the admin can preview before publishing.
+        const coverMedia = await resolveMediaRef(schoolId, (content.coverMediaId as string | undefined) ?? null, { allowDraft: !!opts.preview });
+        const leadership = Array.isArray(content.leadership) ? await Promise.all(
+          (content.leadership as { portraitMediaId?: string | null }[]).map(async (l) => ({
+            ...l,
+            portraitMedia: await resolveMediaRef(schoolId, l.portraitMediaId ?? null, { allowDraft: !!opts.preview }),
+          }))
+        ) : content.leadership;
+        return {
+          sectionKey: s.sectionKey,
+          navLabel: s.navLabel ?? DEFAULT_SECTION_LABELS[s.sectionKey] ?? s.sectionKey,
+          isEnabled: s.isEnabled,
+          isMandatory: s.isMandatory,
+          displayOrder: s.displayOrder,
+          content: { ...content, coverMedia, leadership },
+        };
+      })
+  );
 
-  const news = school.newsItems
-    .filter((n) => opts.preview || n.isPublished)
-    .slice(0, opts.preview ? 50 : 20)
-    .map((n) => ({
-      id: n.id,
-      title: n.title,
-      body: n.body,
-      category: n.category,
-      publishedAt: n.publishedAt?.toISOString() ?? null,
-      createdAt: n.createdAt.toISOString(),
-    }));
+  const news = await Promise.all(
+    school.newsItems
+      .filter((n) => opts.preview || n.isPublished)
+      .slice(0, opts.preview ? 50 : 20)
+      .map(async (n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        category: n.category,
+        publishedAt: n.publishedAt?.toISOString() ?? null,
+        createdAt: n.createdAt.toISOString(),
+        media: await resolveMediaRef(schoolId, n.mediaId, { allowDraft: !!opts.preview }),
+      }))
+  );
 
-  const gallery = school.galleryItems
-    .filter((g) => opts.preview || g.isPublished)
-    .map((g) => ({
-      id: g.id,
-      title: g.title,
-      caption: g.caption,
-      category: g.category,
-      gradientFrom: g.gradientFrom,
-      gradientTo: g.gradientTo,
-    }));
+  const gallery = await Promise.all(
+    school.galleryItems
+      .filter((g) => opts.preview || g.isPublished)
+      .map(async (g) => ({
+        id: g.id,
+        title: g.title,
+        caption: g.caption,
+        category: g.category,
+        gradientFrom: g.gradientFrom,
+        gradientTo: g.gradientTo,
+        altText: g.altText,
+        media: await resolveMediaRef(schoolId, g.mediaId, { allowDraft: !!opts.preview }),
+      }))
+  );
+
+  // Profile media slots (logo, hero desktop/mobile, social/OG). Draft media
+  // resolves only in preview mode — a draft image never goes public.
+  const media = {
+    logo: await resolveMediaRef(schoolId, profile.logoMediaId, { allowDraft: !!opts.preview }),
+    heroDesktop: await resolveMediaRef(schoolId, profile.heroMediaId, { allowDraft: !!opts.preview }),
+    heroMobile: await resolveMediaRef(schoolId, profile.heroMobileMediaId, { allowDraft: !!opts.preview }),
+    og: await resolveMediaRef(schoolId, profile.ogMediaId, { allowDraft: !!opts.preview }),
+  };
 
   return {
     slug: school.slug,
@@ -124,6 +155,11 @@ export async function getSiteBundle(
       accentColor: profile.accentColor,
       logoMark: profile.logoMark,
       heroImage: profile.heroImage,
+      logoMediaId: profile.logoMediaId,
+      heroMediaId: profile.heroMediaId,
+      heroMobileMediaId: profile.heroMobileMediaId,
+      ogMediaId: profile.ogMediaId,
+      media,
       seoTitle: profile.seoTitle,
       seoDescription: profile.seoDescription,
       publicationStatus: profile.publicationStatus,

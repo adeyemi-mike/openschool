@@ -44,6 +44,7 @@ model School {
   students      Student[]
   enquiries     AdmissionEnquiry[]
   domains       SchoolDomain[]
+  mediaAssets   MediaAsset[]
   auditLogs     AuditLog[]
 }
 
@@ -63,7 +64,11 @@ model WebsiteProfile {
   secondaryColor    String?
   accentColor       String?
   logoMark          String?  // approved logo mark style: shield | book | star | arch
-  heroImage         String?  // gradient preset key (production: storage path)
+  heroImage         String?  // gradient preset key (fallback when no uploaded hero media)
+  logoMediaId       String?  // uploaded logo/favicon image (MediaAsset id, tenant-owned)
+  heroMediaId       String?  // uploaded desktop hero image (MediaAsset id)
+  heroMobileMediaId String?  // uploaded mobile hero image (MediaAsset id)
+  ogMediaId         String?  // social-sharing / Open Graph image (MediaAsset id)
   publicationStatus String   @default("draft") // draft | published | suspended
   isEnabled         Boolean  @default(true)
   seoTitle          String?
@@ -97,6 +102,7 @@ model NewsItem {
   title       String
   body        String
   category    String    @default("Announcement")
+  mediaId     String?   // optional cover image (MediaAsset id, tenant-owned)
   isPublished Boolean   @default(false)
   publishedAt DateTime?
   createdAt   DateTime  @default(now())
@@ -110,8 +116,10 @@ model GalleryItem {
   schoolId     String
   title        String
   caption      String?
+  altText      String?  // accessibility text shown to screen readers
+  mediaId      String?  // uploaded image from the Media Library (MediaAsset id)
   category     String   @default("Campus Life")
-  gradientFrom String  @default("#2f7d5a") // procedural tile (production: storage path)
+  gradientFrom String  @default("#2f7d5a") // procedural tile fallback (used when mediaId is null)
   gradientTo   String   @default("#1a5a40")
   isPublished  Boolean  @default(true)
   displayOrder Int      @default(0)
@@ -241,4 +249,39 @@ model AuditLog {
   detail     String?
   createdAt  DateTime @default(now())
   school     School?  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Media library (tenant-scoped) — each school's own uploaded images.
+// Files live under db/media/<schoolId>/ in this reference implementation,
+// which maps 1:1 to the production Supabase Storage bucket layout
+// school-assets/<schoolId>/ enforced by tenant-aware storage RLS policies.
+// Every access goes through server code that scopes by the session's
+// schoolId; a browser-supplied school id is never proof of access.
+// ---------------------------------------------------------------------------
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  schoolId     String
+  title        String
+  description String?  // caption / description
+  altText      String?  // accessibility text
+  category     String   @default("gallery") // logo-favicon | hero-desktop | ... (MEDIA_CATEGORIES)
+  status       String   @default("draft")    // draft | published — draft assets are never public
+  originalName String?
+  mimeType     String
+  sizeBytes    Int      @default(0)
+  width        Int?
+  height       Int?
+  storagePath  String   // relative path inside the school's own storage folder
+  variants     String?  // JSON of generated responsive variants { name: {file,width,height,mime} }
+  focalX       Float    @default(0.5) // focal point for crops and object-position
+  focalY       Float    @default(0.5)
+  uploadedBy   String?
+  uploadedAt   DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  school       School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, category])
+  @@index([schoolId, status])
 }

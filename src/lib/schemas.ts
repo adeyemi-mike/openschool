@@ -24,6 +24,9 @@ export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
 
 const shortText = z.string().trim().max(200);
 const para = z.string().trim().max(5000);
+// Media library reference: an id of a MediaAsset owned by the SAME school
+// (ownership is enforced server-side on every write).
+const mediaRef = z.string().trim().min(1).max(64).nullable();
 
 // --- Section content schemas (one typed shape per section key) ---
 
@@ -32,15 +35,22 @@ export const AboutContentSchema = z.object({
   mission: para.default(""),
   vision: para.default(""),
   coreValues: z.array(z.object({ title: shortText, description: para })).default([]),
-  leadership: z.array(z.object({ name: shortText, role: shortText, bio: para })).default([]),
+  leadership: z.array(z.object({
+    name: shortText,
+    role: shortText,
+    bio: para,
+    portraitMediaId: mediaRef.optional(), // portrait from the Media Library
+  })).default([]),
   principalMessage: z.object({ title: shortText.default("Principal's Message"), body: para.default("") }).default({ title: "Principal's Message", body: "" }),
   facilities: z.array(z.object({ name: shortText, description: para })).default([]),
+  coverMediaId: mediaRef.optional(), // campus image shown as the page banner
 });
 export type AboutContent = z.infer<typeof AboutContentSchema>;
 
 export const AcademicsContentSchema = z.object({
   intro: para.default(""),
   approach: para.default(""),
+  coverMediaId: mediaRef.optional(),
   levels: z.array(z.object({
     name: shortText,
     description: para,
@@ -52,6 +62,7 @@ export type AcademicsContent = z.infer<typeof AcademicsContentSchema>;
 
 export const AdmissionsContentSchema = z.object({
   session: shortText.default(""),
+  coverMediaId: mediaRef.optional(), // admissions banner image
   classesAvailable: z.array(shortText).default([]),
   requirements: z.array(para).default([]),
   procedure: z.array(z.object({ step: shortText, detail: para })).default([]),
@@ -68,6 +79,7 @@ export type AdmissionsContent = z.infer<typeof AdmissionsContentSchema>;
 
 export const StudentLifeContentSchema = z.object({
   intro: para.default(""),
+  coverMediaId: mediaRef.optional(),
   clubs: z.array(z.object({ name: shortText, description: para })).default([]),
   activities: z.array(z.object({ name: shortText, description: para })).default([]),
   sports: para.default(""),
@@ -143,6 +155,12 @@ export const ProfileConfigSchema = z.object({
   accentColor: z.string().regex(HEX_COLOR).or(z.literal("")).optional(),
   logoMark: z.enum(["shield", "book", "star", "arch"]).optional(),
   heroImage: z.enum(["gradient-1", "gradient-2", "gradient-3"]).optional(),
+  // Uploaded media slots (MediaAsset ids, ownership enforced server-side).
+  // An empty string clears the slot.
+  logoMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
+  heroMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
+  heroMobileMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
+  ogMediaId: z.string().trim().max(64).or(z.literal("")).optional(),
   seoTitle: shortText.optional(),
   seoDescription: para.optional(),
   publicationStatus: z.enum(PUBLICATION_STATUSES).optional(),
@@ -189,6 +207,23 @@ export type SectionDTO = {
   content: Record<string, unknown>;
 };
 
+// A resolved media reference on the public bundle (see lib/media.ts MediaRef).
+// Draft media only appears when bundle.preview is set (admin preview).
+export type SiteMediaRef = {
+  id: string;
+  url: string;
+  mobileUrl: string | null;
+  thumbUrl: string;
+  alt: string | null;
+  caption: string | null;
+  focalX: number;
+  focalY: number;
+  width: number | null;
+  height: number | null;
+  status: string;
+  category: string;
+};
+
 export type SiteBundle = {
   slug: string;
   name: string;
@@ -214,12 +249,22 @@ export type SiteBundle = {
     accentColor: string | null;
     logoMark: string | null;
     heroImage: string | null;
+    logoMediaId: string | null;
+    heroMediaId: string | null;
+    heroMobileMediaId: string | null;
+    ogMediaId: string | null;
+    media: {
+      logo: SiteMediaRef | null;
+      heroDesktop: SiteMediaRef | null;
+      heroMobile: SiteMediaRef | null;
+      og: SiteMediaRef | null;
+    } | null;
     seoTitle: string | null;
     seoDescription: string | null;
     publicationStatus: string;
   };
   sections: SectionDTO[];
-  news: { id: string; title: string; body: string; category: string; publishedAt: string | null; createdAt: string }[];
-  gallery: { id: string; title: string; caption: string | null; category: string; gradientFrom: string; gradientTo: string }[];
+  news: { id: string; title: string; body: string; category: string; publishedAt: string | null; createdAt: string; media: SiteMediaRef | null }[];
+  gallery: { id: string; title: string; caption: string | null; category: string; gradientFrom: string; gradientTo: string; media: SiteMediaRef | null; altText: string | null }[];
   preview?: boolean; // set when an authenticated admin previews a draft
 };
