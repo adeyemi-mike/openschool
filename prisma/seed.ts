@@ -3,10 +3,8 @@
 // demonstrate multi-tenant behaviour. Real tenant data would come from the
 // actual CREXAM schools table.
 
-import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/auth";
-
-const db = new PrismaClient();
+import { db } from "../src/lib/db";
 const DEMO_PASSWORD = "Demo@1234";
 
 function section(key: string, label: string, order: number, content: object, opts: { enabled?: boolean; mandatory?: boolean } = {}) {

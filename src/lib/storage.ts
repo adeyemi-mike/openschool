@@ -1,36 +1,22 @@
 // Tenant-scoped file storage + image processing for the Media Library.
 //
-// Reference implementation: files live under db/media/<schoolId>/…, which
-// maps 1:1 onto the production Supabase Storage bucket `school-media` with
-// objects at school-assets/<schoolId>/… and tenant-aware RLS on storage.objects
-// (see supabase/migrations/04_media_library.sql in the delivery package).
+// Storage backend: the Postgres MediaBlob table (base64 rows scoped by
+// schoolId) — Vercel's serverless filesystem is read-only/ephemeral, so the
+// earlier local-disk folder db/media/<schoolId>/ is no longer usable. The
+// school folder concept remains as a (schoolId, path) key inside the table,
+// which also mirrors the production object-storage layout
+// school-assets/<schoolId>/… in the Supabase reference package.
 //
 // All functions take the schoolId from the SERVER SESSION only — never from
 // the request — so one school can never touch another school's files.
 
-import { promises as fs } from "fs";
-import path from "path";
 import { randomUUID } from "crypto";
 import sharp from "sharp";
+import { db } from "@/lib/db";
 import {
   MAX_UPLOAD_BYTES, MAX_DIMENSION, ALLOWED_MIME, SVG_MIME, SVG_CATEGORIES,
   CATEGORY_DIMENSION_RULES, type MediaCategory, type MediaVariantInfo,
 } from "@/lib/media";
-
-export const MEDIA_ROOT = path.join(process.cwd(), "db", "media");
-
-function schoolDir(schoolId: string) {
-  // schoolId comes from the validated session — path traversal impossible,
-  // but defend in depth anyway.
-  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(schoolId)) throw new Error("Invalid school id");
-  return path.join(MEDIA_ROOT, schoolId);
-}
-
-async function ensureSchoolDir(schoolId: string) {
-  const dir = schoolDir(schoolId);
-  await fs.mkdir(dir, { recursive: true });
-  return dir;
-}
 
 // --- Validation ----------------------------------------------------------------
 
@@ -97,6 +83,34 @@ export async function validateUpload(
   return { ok: true, buffer, mimeType: realMime, width: meta.width, height: meta.height, sizeBytes: buffer.length };
 }
 
+// --- Blob storage (Postgres MediaBlob rows) --------------------------------------
+
+function checkKey(schoolId: string, relPath: string) {
+  // schoolId comes from the validated session and paths are server-generated;
+  // both are also enforced at the table level — this is defense in depth.
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(schoolId)) throw new Error("Invalid school id");
+  if (!/^[a-zA-Z0-9._-]+$/.test(relPath)) throw new Error("Invalid media path");
+}
+
+/** Store one file into the school's virtual folder. */
+async function writeMediaFile(schoolId: string, relPath: string, mime: string, data: Buffer) {
+  checkKey(schoolId, relPath);
+  await db.mediaBlob.create({
+    data: { schoolId, path: relPath, mime, data: data.toString("base64"), sizeBytes: data.length },
+  });
+}
+
+/** Read one stored file. Returns null when missing. */
+async function readStoredFile(schoolId: string, relPath: string): Promise<{ buffer: Buffer; mime: string } | null> {
+  checkKey(schoolId, relPath);
+  const row = await db.mediaBlob.findUnique({
+    where: { schoolId_path: { schoolId, path: relPath } },
+    select: { data: true, mime: true },
+  });
+  if (!row) return null;
+  return { buffer: Buffer.from(row.data, "base64"), mime: row.mime };
+}
+
 // --- Focal-aware crops -----------------------------------------------------------
 
 function clamp(v: number, lo: number, hi: number) {
@@ -126,10 +140,6 @@ function fitWidth(input: sharp.Sharp, w: number) {
 
 // --- Processing pipeline ---------------------------------------------------------
 
-const EXT_BY_MIME: Record<string, string> = {
-  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/svg+xml": "svg",
-};
-
 export type ProcessedAsset = {
   storagePath: string;      // relative path of the preserved original inside the school folder
   variants: Record<string, MediaVariantInfo>;
@@ -156,13 +166,12 @@ export async function processAndStoreUpload(
   const v = await validateUpload(claimedMime, buffer, fileName, category);
   if (!v.ok) return { error: v.error };
 
-  const dir = await ensureSchoolDir(schoolId);
   const key = randomUUID();
   const ext = EXT_BY_MIME[v.mimeType] ?? "bin";
 
   // 1) preserve the original
   const originalRel = `original-${key}.${ext}`;
-  await fs.writeFile(path.join(dir, originalRel), v.buffer);
+  await writeMediaFile(schoolId, originalRel, v.mimeType, v.buffer);
 
   const variants: Record<string, MediaVariantInfo> = {
     original: { file: originalRel, width: v.width, height: v.height, mime: v.mimeType },
@@ -177,19 +186,19 @@ export async function processAndStoreUpload(
     const desktop = fitWidth(sharp(v.buffer), 1600);
     const desktopBuf = await desktop.webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
     const desktopRel = `desktop-${key}.webp`;
-    await fs.writeFile(path.join(dir, desktopRel), desktopBuf.data);
+    await writeMediaFile(schoolId, desktopRel, "image/webp", desktopBuf.data);
     variants.desktop = { file: desktopRel, width: desktopBuf.info.width, height: desktopBuf.info.height, mime: "image/webp" };
 
     const mobile = fitWidth(sharp(v.buffer), 768);
     const mobileBuf = await mobile.webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
     const mobileRel = `mobile-${key}.webp`;
-    await fs.writeFile(path.join(dir, mobileRel), mobileBuf.data);
+    await writeMediaFile(schoolId, mobileRel, "image/webp", mobileBuf.data);
     variants.mobile = { file: mobileRel, width: mobileBuf.info.width, height: mobileBuf.info.height, mime: "image/webp" };
 
     const thumb = await focalCrop(v.buffer, 400, 400, 0.5, 0.5);
     const thumbBuf = await thumb.webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
     const thumbRel = `thumb-${key}.webp`;
-    await fs.writeFile(path.join(dir, thumbRel), thumbBuf.data);
+    await writeMediaFile(schoolId, thumbRel, "image/webp", thumbBuf.data);
     variants.thumb = { file: thumbRel, width: 400, height: 400, mime: "image/webp" };
 
     // 3) Open Graph crop for categories that feed social preview cards
@@ -198,7 +207,7 @@ export async function processAndStoreUpload(
       const og = await focalCrop(v.buffer, 1200, 630, 0.5, 0.5);
       const ogBuf = await og.jpeg({ quality: 84 }).toBuffer({ resolveWithObject: true });
       const ogRel = `og-${key}.jpg`;
-      await fs.writeFile(path.join(dir, ogRel), ogBuf.data);
+      await writeMediaFile(schoolId, ogRel, "image/jpeg", ogBuf.data);
       variants.og = { file: ogRel, width: 1200, height: 630, mime: "image/jpeg" };
     }
   } catch (e) {
@@ -209,6 +218,10 @@ export async function processAndStoreUpload(
   return { storagePath: originalRel, variants, mimeType: v.mimeType, width: v.width, height: v.height, sizeBytes: v.sizeBytes };
 }
 
+const EXT_BY_MIME: Record<string, string> = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/svg+xml": "svg",
+};
+
 /** Regenerate the focal-dependent variants (thumb + og) after a focal change. */
 export async function regenerateFocalVariants(
   schoolId: string,
@@ -217,24 +230,25 @@ export async function regenerateFocalVariants(
   focalY: number,
   currentVariants: Record<string, MediaVariantInfo>
 ): Promise<Record<string, MediaVariantInfo>> {
-  const dir = schoolDir(schoolId);
-  const buffer = await fs.readFile(path.join(dir, originalRel));
-  if (buffer.slice(0, 200).toString("utf8").includes("<svg")) return currentVariants; // svg: no crops
+  const stored = await readStoredFile(schoolId, originalRel);
+  if (!stored) return currentVariants;
+  if (stored.buffer.slice(0, 200).toString("utf8").includes("<svg")) return currentVariants; // svg: no crops
+  const buffer = stored.buffer;
 
   const out = { ...currentVariants };
   const thumb = await focalCrop(buffer, 400, 400, focalX, focalY);
   const thumbBuf = await thumb.webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
   const thumbRel = `thumb-${randomUUID()}.webp`;
-  await fs.writeFile(path.join(dir, thumbRel), thumbBuf.data);
-  if (out.thumb) await fs.unlink(path.join(dir, out.thumb.file)).catch(() => undefined);
+  await writeMediaFile(schoolId, thumbRel, "image/webp", thumbBuf.data);
+  if (out.thumb) await cleanupFiles(schoolId, [out.thumb.file]).catch(() => undefined);
   out.thumb = { file: thumbRel, width: 400, height: 400, mime: "image/webp" };
 
   if (out.og) {
     const og = await focalCrop(buffer, 1200, 630, focalX, focalY);
     const ogBuf = await og.jpeg({ quality: 84 }).toBuffer({ resolveWithObject: true });
     const ogRel = `og-${randomUUID()}.jpg`;
-    await fs.writeFile(path.join(dir, ogRel), ogBuf.data);
-    await fs.unlink(path.join(dir, out.og.file)).catch(() => undefined);
+    await writeMediaFile(schoolId, ogRel, "image/jpeg", ogBuf.data);
+    await cleanupFiles(schoolId, [out.og.file]).catch(() => undefined);
     out.og = { file: ogRel, width: 1200, height: 630, mime: "image/jpeg" };
   }
   return out;
@@ -242,12 +256,8 @@ export async function regenerateFocalVariants(
 
 /** Read one stored file for serving. Returns null when missing. */
 export async function readMediaFile(schoolId: string, relPath: string): Promise<{ buffer: Buffer; mime: string } | null> {
-  if (!/^[a-zA-Z0-9._-]+$/.test(relPath)) return null; // no traversal
   try {
-    const buffer = await fs.readFile(path.join(schoolDir(schoolId), relPath));
-    const mime = relPath.endsWith(".webp") ? "image/webp" : relPath.endsWith(".jpg") ? "image/jpeg"
-      : relPath.endsWith(".png") ? "image/png" : relPath.endsWith(".svg") ? SVG_MIME : "application/octet-stream";
-    return { buffer, mime };
+    return await readStoredFile(schoolId, relPath);
   } catch {
     return null;
   }
@@ -255,15 +265,7 @@ export async function readMediaFile(schoolId: string, relPath: string): Promise<
 
 /** Delete every file of an asset (original + variants). */
 export async function cleanupFiles(schoolId: string, relPaths: string[]) {
-  const dir = schoolDir(schoolId);
-  await Promise.all(
-    relPaths
-      .filter((p) => /^[a-zA-Z0-9._-]+$/.test(p))
-      .map((p) => fs.unlink(path.join(dir, p)).catch(() => undefined))
-  );
-  // Remove the school folder when it becomes empty (kept otherwise).
-  try {
-    const entries = await fs.readdir(dir);
-    if (entries.length === 0) await fs.rmdir(dir);
-  } catch { /* folder already gone */ }
+  const paths = relPaths.filter((p) => /^[a-zA-Z0-9._-]+$/.test(p));
+  if (paths.length === 0) return;
+  await db.mediaBlob.deleteMany({ where: { schoolId, path: { in: paths } } });
 }

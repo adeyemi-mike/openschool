@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // The sandbox preview runs the standalone server itself; Vercel builds its
+  // own optimized output, so standalone mode must be off there.
+  output: process.env.VERCEL ? undefined : "standalone",
   /* config options here */
   typescript: {
     ignoreBuildErrors: true,
@@ -10,3 +12,4 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+

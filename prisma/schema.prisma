@@ -1,15 +1,17 @@
 // CREXAM — Reusable Multi-Tenant School Website System (reference implementation)
 // One application serves many independently branded school websites.
-// Every tenant-scoped record carries schoolId; server code enforces isolation
-// (in the production CREXAM stack this maps to Supabase RLS policies).
+// Every tenant-scoped record carries schoolId; server code enforces isolation.
+// Deployment: Vercel (Next.js serverless functions) + Neon Postgres — see
+// docs/NEON-VERCEL-DEPLOYMENT.md.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")       // runtime: Neon pooled connection string
+  directUrl = env("DIRECT_DATABASE_URL") // prisma CLI (db push / migrate): Neon direct connection
 }
 
 // ---------------------------------------------------------------------------
@@ -45,6 +47,7 @@ model School {
   enquiries     AdmissionEnquiry[]
   domains       SchoolDomain[]
   mediaAssets   MediaAsset[]
+  mediaBlobs    MediaBlob[]
   auditLogs     AuditLog[]
 }
 
@@ -253,9 +256,10 @@ model AuditLog {
 
 // ---------------------------------------------------------------------------
 // Media library (tenant-scoped) — each school's own uploaded images.
-// Files live under db/media/<schoolId>/ in this reference implementation,
-// which maps 1:1 to the production Supabase Storage bucket layout
-// school-assets/<schoolId>/ enforced by tenant-aware storage RLS policies.
+// MediaAsset rows are the metadata; the actual file bytes live in MediaBlob
+// rows in the same Postgres database (see the comment on MediaBlob below —
+// the earlier reference implementation kept files in db/media/<schoolId>/,
+// which cannot survive on serverless hosts).
 // Every access goes through server code that scopes by the session's
 // schoolId; a browser-supplied school id is never proof of access.
 // ---------------------------------------------------------------------------
@@ -284,4 +288,35 @@ model MediaAsset {
 
   @@index([schoolId, category])
   @@index([schoolId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Media file bytes (tenant-scoped).
+//
+// This replaces the reference implementation's local-disk folder db/media/ —
+// local disk does not survive on serverless hosts (Vercel's filesystem is
+// read-only and ephemeral). Instead, every stored file (original + responsive
+// variants) lives as a row owned by the school.
+//
+// Bytes are kept base64-encoded in a text column rather than bytea on purpose:
+// the Neon serverless HTTP driver's binary-parameter handling is unreliable
+// (neondatabase/serverless#118), while text params work uniformly through the
+// Prisma query engine (local Postgres), the Neon HTTP adapter (Vercel) and any
+// pooling layer in between. Serving happens exclusively through
+// /api/media/[id], which decodes to bytes and applies draft/published access
+// rules, so no file is ever written to or read from the host filesystem.
+// ---------------------------------------------------------------------------
+
+model MediaBlob {
+  id        String   @id @default(cuid())
+  schoolId  String
+  path      String   // file name inside the school's virtual folder, e.g. desktop-<uuid>.webp
+  mime      String
+  data      String   // base64-encoded file bytes
+  sizeBytes Int      @default(0)
+  createdAt DateTime @default(now())
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, path])
+  @@index([schoolId])
 }
