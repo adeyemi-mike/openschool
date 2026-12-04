@@ -19,8 +19,8 @@
       "priority": "P1",
       "id": "school admin can read own website configuration",
       "ok": {
-        "id": "cmx8ouszd0001q6c6rt2uxcsl",
-        "schoolId": "cmx8ouszd0000q6c6lla4q8is",
+        "id": "cmx8pbbju0001q6j27rv9m682",
+        "schoolId": "cmx8pbbju0000q6j2hk5ibu5t",
         "templateKey": "classic",
         "siteTitle": "Crestfield Academy",
         "tagline": "Knowledge, Character, Service",
@@ -43,7 +43,7 @@
         "seoTitle": "Crestfield Academy | Nursery, Primary & Secondary School",
         "seoDescription": "Crestfield Academy offers nursery, primary and secondary education focused on academic excellence and character. Apply for admission online.",
         "onboardingStep": 9,
-        "updatedAt": "2026-12-04T07:56:29.136Z"
+        "updatedAt": "2026-12-04T08:07:55.195Z"
       },
       "detail": "status published, 9 sections, 4 news, 6 gallery items"
     },
@@ -123,13 +123,13 @@
       "priority": "P1",
       "id": "school admin can upload a hero image with full metadata",
       "ok": true,
-      "detail": "id=cmx8oytch0025q6mjat03sm6r, variants=original,desktop,mobile,thumb,og"
+      "detail": "id=cmx8pr7xg001zq6ucur1o1o6w, variants=original,desktop,mobile,thumb,og"
     },
     {
       "priority": "P1",
       "id": "a second school uploads its own different hero image",
       "ok": true,
-      "detail": "id=cmx8oytgh002jq6mjrq4v2zik"
+      "detail": "id=cmx8pr81o002dq6ucq9cjzley"
     },
     {
       "priority": "P2",
@@ -159,7 +159,7 @@
       "priority": "P1",
       "id": "a separate mobile hero image is served on small screens",
       "ok": true,
-      "detail": "heroMobile.mobileUrl=/api/media/cmx8oytmf0033q6mjxi87e4m9?v=mobile (image/webp)"
+      "detail": "heroMobile.mobileUrl=/api/media/cmx8pr8g3002xq6ucpab3wii8?v=mobile (image/webp)"
     },
     {
       "priority": "P1",
@@ -183,7 +183,7 @@
       "priority": "P1",
       "id": "gallery item can be created pointing at a media-library image",
       "ok": true,
-      "detail": "gallery id=cmx8oytx2004hq6mjrgr71cab"
+      "detail": "gallery id=cmx8pr8zb004bq6uclxuryc7s"
     },
     {
       "priority": "P1",
@@ -243,7 +243,7 @@
       "priority": "P1",
       "id": "safe SVG logos are accepted for the logo & favicon category",
       "ok": true,
-      "detail": "id=cmx8oyuh6006jq6mjmehvm8nb"
+      "detail": "id=cmx8prb6j006dq6ucboq4t9t8"
     },
     {
       "priority": "P2",
@@ -444,7 +444,7 @@
       "priority": "P4",
       "id": "valid public application is accepted with a reference code",
       "ok": true,
-      "detail": "reference CA-2026-LXAWIA"
+      "detail": "reference CA-2026-USICG"
     },
     {
       "priority": "P4",
@@ -468,7 +468,7 @@
       "priority": "P4",
       "id": "submission is stored against the correct school and visible to its admin",
       "ok": true,
-      "detail": "enquiry CA-2026-LXAWIA status=new"
+      "detail": "enquiry CA-2026-USICG status=new"
     },
     {
       "priority": "P4",
@@ -486,7 +486,7 @@
       "priority": "P5",
       "id": "custom domain request is registered with a verification token",
       "ok": true,
-      "detail": "token creexam-verify-9492579f8cad, id cmx8oyuun0077q6mjdb8argov"
+      "detail": "token creexam-verify-d2819eca81c4, id cmx8prcjv0071q6ucm5dobhkn"
     },
     {
       "priority": "P5",
@@ -528,7 +528,7 @@
       "priority": "P5",
       "id": "super-admin oversight sees domains, publication status and counts only",
       "ok": true,
-      "detail": "crestfield: status=published, domains=3, enquiries=3, no student rows exposed"
+      "detail": "crestfield: status=published, domains=3, enquiries=2, no student rows exposed"
     },
     {
       "priority": "P5",
@@ -549,6 +549,6 @@
       "detail": "news 6, sections 9, gallery 10"
     }
   ],
-  "executedAt": "2026-12-04T07:58:14.176Z",
-  "baseUrl": "http://127.0.0.1:3100"
+  "executedAt": "2026-12-04T08:20:24.075Z",
+  "baseUrl": "http://localhost:3000"
 }
